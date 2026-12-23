@@ -4,6 +4,7 @@ import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { AlertOctagon, Loader2, RotateCcw, Search } from "lucide-react";
+import { SavedSearches } from "@/frontend/components/search/SavedSearches";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { useGetProjectsQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
 import { useBulkUpdateTicketsMutation, useGetTicketsQuery } from "@/frontend/api/services/tickets-api";
@@ -21,6 +22,7 @@ import {
 } from "@/frontend/components/ui/Badges";
 import { roleAtLeast } from "@/shared/roles";
 import { cn } from "@/shared/utils";
+import type { SearchFilters } from "@/shared/types/api";
 
 export default function SearchPage() {
   return (
@@ -63,9 +65,8 @@ function SearchContent() {
   const [openOnly, setOpenOnly] = useState(params.get("open") === "true");
   const [unassignedOnly, setUnassignedOnly] = useState(false);
 
-  const filters = useMemo(
+  const filters = useMemo<SearchFilters>(
     () => ({
-      includeSubtasks: true,
       q: q.trim(),
       projectKey,
       type,
@@ -79,7 +80,7 @@ function SearchContent() {
     [q, projectKey, type, priority, assigneeId, blockedOnly, mineOnly, openOnly, unassignedOnly]
   );
   const activeFilters = useDebouncedValue(filters, 180);
-  const { currentData, isFetching } = useGetTicketsQuery(activeFilters);
+  const { currentData, isFetching } = useGetTicketsQuery({ includeSubtasks: true, ...activeFilters });
   const tickets = currentData ?? [];
   const loading = isFetching && !currentData;
 
@@ -103,6 +104,18 @@ function SearchContent() {
     setMineOnly(false);
     setOpenOnly(false);
     setUnassignedOnly(false);
+  }
+
+  function applyFilters(f: SearchFilters) {
+    setQ(f.q);
+    setProjectKey(f.projectKey);
+    setType(f.type);
+    setPriority(f.priority);
+    setAssigneeId(f.assigneeId);
+    setBlockedOnly(f.blocked);
+    setMineOnly(f.mine);
+    setOpenOnly(f.open);
+    setUnassignedOnly(f.unassigned);
   }
 
   return (
@@ -132,6 +145,8 @@ function SearchContent() {
           <RotateCcw size={12} /> Reset
         </button>
       </div>
+
+      <SavedSearches filters={filters} onApply={applyFilters} />
 
       {/* Search & Facet Bar */}
       <div className="card p-4 space-y-3">

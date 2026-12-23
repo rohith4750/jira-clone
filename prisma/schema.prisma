@@ -124,9 +124,23 @@ model User {
   triggeredNotifs     Notification[]       @relation("NotificationActor")
   createdLinks        TicketLink[]
   passwordResetTokens PasswordResetToken[]
+  savedSearches       SavedSearch[]
 
   @@index([email])
   @@index([role])
+}
+
+/// A named set of filters on the Search page, private to its owner
+model SavedSearch {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  filters   Json
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
 }
 
 model PasswordResetToken {

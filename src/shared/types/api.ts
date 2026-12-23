@@ -219,6 +219,26 @@ export interface DashboardData {
   }>;
 }
 
+/** The filters of the Search page. An empty string or false means the filter is off. */
+export interface SearchFilters {
+  q: string;
+  projectKey: string;
+  type: string;
+  priority: string;
+  assigneeId: string;
+  blocked: boolean;
+  mine: boolean;
+  open: boolean;
+  unassigned: boolean;
+}
+
+/** GET /api/saved-searches */
+export interface SavedSearchDTO {
+  id: string;
+  name: string;
+  filters: SearchFilters;
+}
+
 /** GET /api/reports */
 export interface ReportData {
   projects: Array<{ id: string; key: string; name: string; color: string }>;

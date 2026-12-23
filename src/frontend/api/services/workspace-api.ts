@@ -2,7 +2,15 @@ import type { UserRole } from "@prisma/client";
 import { baseApi } from "@/frontend/api/base-api";
 import { authApi } from "@/frontend/api/services/auth-api";
 import type { SafeUser } from "@/shared/types";
-import type { DashboardData, EmailItem, NotificationItem, PublicForm, ReportData } from "@/shared/types/api";
+import type {
+  DashboardData,
+  EmailItem,
+  NotificationItem,
+  PublicForm,
+  ReportData,
+  SavedSearchDTO,
+  SearchFilters,
+} from "@/shared/types/api";
 
 interface Inbox {
   notifications: NotificationItem[];
@@ -69,6 +77,20 @@ export const workspaceApi = baseApi.injectEndpoints({
       invalidatesTags: ["Notification"],
     }),
 
+    getSavedSearches: build.query<SavedSearchDTO[], void>({
+      query: () => "/saved-searches",
+      transformResponse: (r: { savedSearches: SavedSearchDTO[] }) => r.savedSearches,
+      providesTags: ["SavedSearch"],
+    }),
+    createSavedSearch: build.mutation<unknown, { name: string; filters: SearchFilters }>({
+      query: (body) => ({ url: "/saved-searches", method: "POST", body }),
+      invalidatesTags: ["SavedSearch"],
+    }),
+    deleteSavedSearch: build.mutation<unknown, string>({
+      query: (id) => ({ url: "/saved-searches", method: "DELETE", params: { id } }),
+      invalidatesTags: ["SavedSearch"],
+    }),
+
     getDashboard: build.query<DashboardData, void>({
       query: () => "/dashboard",
       providesTags: ["Ticket", "Project", "Sprint", "Notification"],
@@ -97,6 +119,9 @@ export const {
   useUpdateUserMutation,
   useGetInboxQuery,
   useMarkNotificationsReadMutation,
+  useGetSavedSearchesQuery,
+  useCreateSavedSearchMutation,
+  useDeleteSavedSearchMutation,
   useGetDashboardQuery,
   useGetReportsQuery,
   useGetPublicFormQuery,

@@ -173,6 +173,21 @@ export const resetPasswordSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters").max(100),
 });
 
+export const createSavedSearchSchema = z.object({
+  name: z.string().trim().min(1, "Give this search a name").max(60),
+  filters: z.object({
+    q: z.string().max(200, "The search text is too long to save"),
+    projectKey: z.string().max(8),
+    type: z.enum(["", "EPIC", "STORY", "TASK", "BUG", "SUBTASK"]),
+    priority: z.enum(["", "CRITICAL", "HIGH", "MEDIUM", "LOW"]),
+    assigneeId: z.string().max(40),
+    blocked: z.boolean(),
+    mine: z.boolean(),
+    open: z.boolean(),
+    unassigned: z.boolean(),
+  }),
+});
+
 export const createLinkSchema = z.object({
   targetTicketKey: z.string().min(1),
   type: z.enum(["BLOCKS", "DUPLICATES", "RELATES_TO"]),

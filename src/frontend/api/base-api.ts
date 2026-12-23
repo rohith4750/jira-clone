@@ -51,6 +51,7 @@ export const TAG_TYPES = [
   "Project",
   "Reaction",
   "Release",
+  "SavedSearch",
   "Sprint",
   "Ticket",
   "User",
