@@ -70,6 +70,12 @@ enum NotificationType {
   TICKET_UPDATED
 }
 
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+}
+
 enum CustomFieldType {
   TEXT
   NUMBER
@@ -127,6 +133,8 @@ model User {
   savedSearches       SavedSearch[]
   createdPages        Page[]               @relation("PageCreator")
   updatedPages        Page[]               @relation("PageEditor")
+  pullRequests        PullRequest[]
+  pullReviews         PullReviewer[]
 
   @@index([email])
   @@index([role])
@@ -195,6 +203,7 @@ model Project {
   intakeForms     IntakeForm[]
   customFields    CustomField[]
   pages           Page[]
+  pullRequests    PullRequest[]
 
   @@index([key])
 }
@@ -225,6 +234,40 @@ model Page {
 
   @@index([projectId, createdAt])
   @@index([parentId])
+}
+
+/// What PyRepo adds to a pull request on GitHub. Made when it is opened or reviewed in PyRepo.
+model PullRequest {
+  id        String   @id @default(cuid())
+  projectId String
+  /// "owner/name", since a project can change its repository
+  repo      String
+  number    Int
+  /// Null when it was opened on GitHub
+  authorId  String?
+  createdAt DateTime @default(now())
+
+  project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author    User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  reviewers PullReviewer[]
+
+  @@unique([projectId, repo, number])
+}
+
+model PullReviewer {
+  id            String       @id @default(cuid())
+  pullRequestId String
+  userId        String
+  status        ReviewStatus @default(PENDING)
+  /// The commit they looked at. Later commits make their answer outdated.
+  reviewedSha   String?
+  reviewedAt    DateTime?
+  createdAt     DateTime     @default(now())
+
+  pullRequest PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pullRequestId, userId])
 }
 
 model ProjectMember {
@@ -592,6 +635,8 @@ model Notification {
   type      NotificationType
   title     String
   message   String
+  /// Page in the app to open, when it isn't about a ticket
+  link      String?
   isRead    Boolean          @default(false)
   createdAt DateTime         @default(now())
 

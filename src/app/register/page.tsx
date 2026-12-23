@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
-import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { AppLogo } from "@/frontend/components/ui/Logo";
 import { getErrorMessage } from "@/frontend/api/errors";
 import { useAuthActions } from "@/frontend/hooks/useAuthActions";
 import { useAppActions } from "@/frontend/store/hooks";
@@ -28,7 +28,7 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       const { user } = await register({ name, email, password, title, department });
-      toast(`Welcome to PyTicket, ${user.name}!`);
+      toast(`Welcome to PySuite, ${user.name}!`);
       router.push("/");
       router.refresh();
     } catch (err) {
@@ -56,12 +56,12 @@ export default function RegisterPage() {
       >
         <Box sx={{ maxWidth: 360, textAlign: "center" }}>
           <Box sx={{ display: "flex", justifyContent: "center", mb: 3 }}>
-            <PyTicketLogo dark className="scale-110" />
+            <AppLogo dark className="scale-110" />
           </Box>
           <Typography
             sx={{ fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "#54cedc", mb: 2 }}
           >
-            PyTicket · Team Onboarding
+            PySuite · Team Onboarding
           </Typography>
           <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.3, color: "#fff", mb: 3 }}>
             Join your team&apos;s workspace.
@@ -78,18 +78,18 @@ export default function RegisterPage() {
           </Box>
         </Box>
         <Typography sx={{ position: "absolute", bottom: 24, fontSize: "0.68rem", color: "rgba(255,255,255,0.45)" }}>
-          © 2026 PyTicket
+          © 2026 PySuite
         </Typography>
       </Box>
 
       <Box sx={{ flex: 1, display: "flex", overflowY: "auto", px: 3, py: 4 }}>
         <Box sx={{ m: "auto", width: "100%", maxWidth: 380 }}>
           <Box sx={{ mb: 3 }}>
-            <PyTicketLogo />
+            <AppLogo />
           </Box>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>Create your account</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
-            Get started with PyTicket in seconds.
+            Get started with PySuite in seconds.
           </Typography>
 
           <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>

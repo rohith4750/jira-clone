@@ -35,7 +35,10 @@ import {
   ChevronRight,
   FileText,
   FolderKanban,
+  FileCode2,
   GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
   Inbox,
   Kanban,
   LayoutDashboard,
@@ -59,10 +62,12 @@ import { useGetMeQuery, useLogoutMutation } from "@/frontend/api/services/auth-a
 import { useGetProjectsQuery } from "@/frontend/api/services/projects-api";
 import { useAppActions, useAppDispatch, useAppSelector, useCanCreateTickets, useCurrentUser } from "@/frontend/store/hooks";
 import { uiActions } from "@/frontend/store/ui-slice";
+import { AppSwitcher } from "@/frontend/components/layout/AppSwitcher";
 import { LoadErrorBanner } from "@/frontend/components/ui/LoadError";
-import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { AppLogo } from "@/frontend/components/ui/Logo";
 import { Avatar } from "@/frontend/components/ui/Badges";
 import { useLivePolling } from "@/frontend/hooks/useLivePolling";
+import { appOf } from "@/frontend/lib/apps";
 import { announceSession } from "@/frontend/lib/session-channel";
 import { cn } from "@/shared/utils";
 
@@ -130,7 +135,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [dispatch]);
 
-  const projectMatch = pathname.match(/^\/projects\/([^/]+)/);
+  const app = appOf(pathname);
+  const projectMatch = pathname.match(/^\/(?:projects|repos)\/([^/]+)/);
   const activeProjectKey = projectMatch ? projectMatch[1].toUpperCase() : null;
   const activeProject = projects.find((p) => p.key === activeProjectKey) || null;
 
@@ -153,22 +159,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.location.replace("/login");
   }
 
-  const mainNav = [
+  const inbox = { href: "/notifications", label: "Inbox", icon: Bell, badge: unreadCount, active: pathname.startsWith("/notifications") };
+  const ticketNav = [
     { href: "/", label: "Overview", icon: LayoutDashboard, active: pathname === "/" || pathname === "/dashboard" },
     { href: "/projects", label: "Projects", icon: FolderKanban, active: pathname === "/projects" },
     { href: "/search", label: "Search", icon: Search, active: pathname.startsWith("/search") },
     { href: "/reports", label: "Reports", icon: BarChart3, active: pathname.startsWith("/reports") },
-    { href: "/notifications", label: "Inbox", icon: Bell, badge: unreadCount, active: pathname.startsWith("/notifications") },
+    inbox,
     { href: "/users", label: "Users & Roles", icon: Users, active: pathname.startsWith("/users") },
   ];
 
-  const projectNav = activeProject
+  const mainNav = {
+    PyTicket: ticketNav,
+    PyDocs: [{ href: "/docs", label: "All docs", icon: FileText, active: pathname === "/docs" }, inbox],
+    PyRepo: [{ href: "/repos", label: "Repositories", icon: FileCode2, active: pathname === "/repos" }, inbox],
+  }[app];
+
+  const repoNav = activeProject
+    ? [
+        { href: `/repos/${activeProject.key}`, label: "Files", icon: FileCode2, exact: true },
+        { href: `/repos/${activeProject.key}/commits`, label: "Commits", icon: GitCommitHorizontal },
+        { href: `/repos/${activeProject.key}/branches`, label: "Branches", icon: GitBranch },
+        { href: `/repos/${activeProject.key}/pulls`, label: "Pull requests", icon: GitPullRequest },
+      ]
+    : [];
+
+  const projectNav: Array<{ href: string; label: string; icon: typeof FileText; exact?: boolean }> = app === "PyRepo" ? repoNav : activeProject
     ? [
         { href: `/projects/${activeProject.key}/board`, label: "Board", icon: Kanban },
         { href: `/projects/${activeProject.key}/backlog`, label: "Backlog & Sprints", icon: ListTodo },
         { href: `/projects/${activeProject.key}/timeline`, label: "Timeline", icon: CalendarRange },
         { href: `/projects/${activeProject.key}/calendar`, label: "Calendar", icon: CalendarDays },
-        { href: `/projects/${activeProject.key}/pages`, label: "Pages", icon: FileText },
+        { href: `/projects/${activeProject.key}/pages`, label: "Docs", icon: FileText },
         { href: `/projects/${activeProject.key}/epics`, label: "Epics & Tree", icon: Zap },
         { href: `/projects/${activeProject.key}/releases`, label: "Releases", icon: Tag },
         { href: `/projects/${activeProject.key}/forms`, label: "Intake Forms", icon: Inbox },
@@ -295,8 +317,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           borderBottom: "1px solid rgba(255,255,255,0.1)",
         }}
       >
-        <Link href="/" onClick={() => setMobileOpen(false)} style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
-          {isRail ? <PyTicketLogo dark iconOnly /> : <PyTicketLogo dark compact />}
+        <Link href={mainNav[0].href} onClick={() => setMobileOpen(false)} style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+          {isRail ? <AppLogo app={app} dark iconOnly /> : <AppLogo app={app} dark compact />}
         </Link>
         {isMobile && (
           <IconButton
@@ -415,7 +437,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   renderNavItem(
                     {
                       ...item,
-                      active: pathname === item.href || pathname.startsWith(`${item.href}/`),
+                      active: pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`)),
                     },
                     isRail
                   )
@@ -453,7 +475,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <ListItemButton
                   key={p.id}
                   component={Link}
-                  href={`/projects/${p.key}/board`}
+                  href={app === "PyRepo" ? `/repos/${p.key}` : `/projects/${p.key}/${app === "PyDocs" ? "pages" : "board"}`}
                   onClick={() => setMobileOpen(false)}
                   sx={{
                     borderRadius: "8px",
@@ -707,10 +729,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </IconButton>
               </Tooltip>
 
+              <AppSwitcher current={app} projectKey={activeProject?.key ?? null} />
+
               {activeProject ? (
                 <Breadcrumbs aria-label="breadcrumb" sx={{ fontSize: "0.82rem" }}>
-                  <Link href="/projects" className="text-ink-muted hover:text-ink hidden sm:inline">
-                    Projects
+                  <Link href={app === "PyTicket" ? "/projects" : mainNav[0].href} className="text-ink-muted hover:text-ink hidden sm:inline">
+                    {app === "PyTicket" ? "Projects" : app}
                   </Link>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                     <Box sx={{ width: 9, height: 9, borderRadius: "2px", bgcolor: activeProject.color }} />
@@ -736,7 +760,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ) : (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
                   <Typography sx={{ fontWeight: 700, fontSize: "0.84rem", color: "text.primary" }}>
-                    PyTicket Workspace
+                    PySuite
                   </Typography>
                 </Box>
               )}

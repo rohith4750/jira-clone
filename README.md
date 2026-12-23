@@ -53,7 +53,17 @@ Open **http://localhost:3000** and sign in!
 1. In PyTicket, open the project's **Settings → Integrations** and save a **Webhook Secret** (16+ random characters).
 2. In the GitHub repository, add a webhook for `https://<your-host>/api/integrations/github/webhook` with content type `application/json`, the same secret, and the `push` and `pull_request` events.
 
-Requests without a valid signature are rejected. An event links only to tickets in projects that use the matching secret.
+Requests without a valid signature are rejected. An event links only to tickets in projects that use the matching secret. When a pull request is merged into the main branch, tickets named in its title or branch move to the project's first Done status, unless a workflow rule prevents it. Tickets named only in its description are linked but not moved.
+
+#### Connect PyRepo
+PyRepo shows and reviews code that is stored on GitHub. Each project has one repository.
+1. On GitHub, create a **fine-grained personal access token** whose resource owner is your account or organization. Give it only the repositories PyRepo needs, with **Contents** and **Pull requests** set to read and write. To create repositories from PyRepo, it also needs **Administration** (read and write) and access to all repositories.
+2. Set `GITHUB_TOKEN` and `GITHUB_OWNER` (that account or organization) on the server, then restart it.
+3. Enter each project's repository in **Settings → GitHub & Slack**, or create one from PyRepo.
+
+GitHub records pull requests, comments, approvals and merges under the token's account, so PyRepo adds the person's name to each. PyRepo itself keeps who opened a pull request and who its reviewers are. People can't approve their own, and approvals don't block merging.
+
+Anyone who registers becomes a Member, so that alone doesn't open private code. Private repositories, new branches, pull requests, comments and approvals need the Manager role, or a role given in the project's **Settings → Access**. Merging needs Manager.
 
 ### 5. Turn On Email (Optional)
 Set the `SMTP_*` variables and `NEXT_PUBLIC_APP_URL` (used for links in emails) in `.env`, then restart the server. Notifications are sent within about 15 seconds, and a failed message is retried up to 4 times. Notifications created while SMTP was off are not sent later.

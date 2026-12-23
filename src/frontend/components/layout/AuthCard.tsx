@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Box, Typography } from "@mui/material";
-import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { AppLogo } from "@/frontend/components/ui/Logo";
 
 /** Centered form for the signed-out pages that recover an account. */
 export function AuthCard({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
@@ -9,7 +9,7 @@ export function AuthCard({ title, description, children }: { title: string; desc
     <Box sx={{ display: "flex", minHeight: "100dvh", bgcolor: "background.default", px: 3, py: 4 }}>
       <Box sx={{ m: "auto", width: "100%", maxWidth: 360 }}>
         <Box sx={{ mb: 3 }}>
-          <PyTicketLogo />
+          <AppLogo />
         </Box>
         <Typography variant="h5" component="h1" color="text.primary" sx={{ fontWeight: 700 }}>
           {title}

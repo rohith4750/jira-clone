@@ -14,7 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { ArrowRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
-import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { AppLogo } from "@/frontend/components/ui/Logo";
 import { getErrorMessage } from "@/frontend/api/errors";
 import { useAuthActions } from "@/frontend/hooks/useAuthActions";
 import { safeNextPath } from "@/frontend/lib/next-path";
@@ -80,7 +80,7 @@ function LoginContent() {
       >
         <Box sx={{ maxWidth: 360, textAlign: "center" }}>
           <Box sx={{ display: "flex", justifyContent: "center", mb: 3 }}>
-            <PyTicketLogo dark className="scale-110" />
+            <AppLogo dark className="scale-110" />
           </Box>
           <Typography
             sx={{
@@ -92,7 +92,7 @@ function LoginContent() {
               mb: 2,
             }}
           >
-            PyTicket · Agile Operations Portal
+            PySuite · Tickets, docs and code
           </Typography>
           <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.3, color: "#fff", mb: 2 }}>
             One workspace to plan, track, and ship every release.
@@ -116,7 +116,7 @@ function LoginContent() {
         </Box>
 
         <Typography sx={{ position: "absolute", bottom: 24, fontSize: "0.68rem", color: "rgba(255,255,255,0.45)" }}>
-          © 2026 PyTicket
+          © 2026 PySuite
         </Typography>
       </Box>
 
@@ -124,11 +124,11 @@ function LoginContent() {
       <Box sx={{ flex: 1, display: "flex", overflowY: "auto", px: 3, py: 4 }}>
         <Box sx={{ m: "auto", width: "100%", maxWidth: 360 }}>
           <Box sx={{ mb: 3 }}>
-            <PyTicketLogo />
+            <AppLogo />
           </Box>
 
           <Typography variant="h5" color="text.primary" sx={{ fontWeight: 700 }}>
-            Sign in to PyTicket
+            Sign in to PySuite
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
             Enter your workspace email and password to continue.

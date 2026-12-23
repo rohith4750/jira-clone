@@ -34,6 +34,8 @@ export async function createNotification(params: {
   type: NotificationType;
   title: string;
   message: string;
+  /** Page in the app to open, when it isn't about a ticket */
+  link?: string;
   skipSelf?: boolean;
 }) {
   if (params.skipSelf && params.actorId && params.userId === params.actorId) {
@@ -54,6 +56,7 @@ export async function createNotification(params: {
       type: params.type,
       title: params.title,
       message: params.message,
+      link: params.link ?? null,
     },
   });
 

@@ -7,7 +7,7 @@ import { MenuItem, TextField } from "@mui/material";
 import { CheckCircle2, Loader2, Send } from "lucide-react";
 import { getErrorMessage, isNotFound } from "@/frontend/api/errors";
 import { useGetPublicFormQuery, workspaceApi } from "@/frontend/api/services/workspace-api";
-import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { AppLogo } from "@/frontend/components/ui/Logo";
 import { useAppDispatch } from "@/frontend/store/hooks";
 
 export default function PublicIntakeFormPage() {
@@ -59,7 +59,7 @@ export default function PublicIntakeFormPage() {
   if (!form) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface p-6 text-center">
-        <PyTicketLogo />
+        <AppLogo app="PyTicket" />
         <p className="text-base font-semibold text-ink">{!loadError || isNotFound(loadError) ? "Intake form not found" : "This form couldn't be loaded"}</p>
         <Link href="/login" className="btn-secondary text-xs">Go to PyTicket</Link>
       </div>
@@ -70,7 +70,7 @@ export default function PublicIntakeFormPage() {
     <div className="min-h-screen bg-surface py-10 px-4">
       <div className="mx-auto max-w-xl space-y-6">
         <div className="flex items-center justify-between">
-          <PyTicketLogo />
+          <AppLogo app="PyTicket" />
           <span
             className="badge text-white border-0"
             style={{ backgroundColor: form.project.color }}

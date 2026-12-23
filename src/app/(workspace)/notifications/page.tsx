@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, Loader2, Mail } from "lucide-react";
 import { useGetInboxQuery, useMarkNotificationsReadMutation } from "@/frontend/api/services/workspace-api";
 import { useLivePolling } from "@/frontend/hooks/useLivePolling";
@@ -10,6 +11,7 @@ import { cn, formatRelativeTime } from "@/shared/utils";
 import type { NotificationItem } from "@/shared/types/api";
 
 export default function NotificationsPage() {
+  const router = useRouter();
   const { openTicket, toast } = useAppActions();
   const [tab, setTab] = useState<"inbox" | "email">("inbox");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -27,6 +29,7 @@ export default function NotificationsPage() {
   function openNotif(item: NotificationItem) {
     if (!item.isRead) void markRead({ id: item.id });
     if (item.ticket) openTicket(item.ticket.key);
+    else if (item.link) router.push(item.link);
   }
 
   return (

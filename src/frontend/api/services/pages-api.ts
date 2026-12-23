@@ -1,5 +1,5 @@
 import { baseApi } from "@/frontend/api/base-api";
-import type { PageContent, PageDTO, PageListItem } from "@/shared/types/api";
+import type { DocsHomeDTO, PageContent, PageDTO, PageListItem } from "@/shared/types/api";
 
 export interface SavePageInput {
   id: string;
@@ -16,6 +16,11 @@ export const pagesApi = baseApi.injectEndpoints({
   // Hot reload runs this file again; without this, edits to an endpoint are ignored.
   overrideExisting: process.env.NODE_ENV === "development",
   endpoints: (build) => ({
+    /** The latest pages of all projects, or the ones that contain `q` */
+    getDocsHome: build.query<DocsHomeDTO, string>({
+      query: (q) => ({ url: "/pages", params: q ? { q } : undefined }),
+      providesTags: [LIST],
+    }),
     getPages: build.query<PageListItem[], string>({
       query: (projectKey) => `/projects/${projectKey}/pages`,
       transformResponse: (r: { pages: PageListItem[] }) => r.pages,
@@ -75,6 +80,7 @@ export const pagesApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useGetDocsHomeQuery,
   useGetPagesQuery,
   useSearchPagesQuery,
   useGetPageQuery,

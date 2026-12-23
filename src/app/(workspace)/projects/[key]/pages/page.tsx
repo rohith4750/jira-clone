@@ -13,7 +13,7 @@ export default function PagesHome() {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-20 text-center">
       <FileText size={28} className="text-ink-muted" />
-      <h1 className="text-base font-bold text-ink">Pages</h1>
+      <h1 className="text-base font-bold text-ink">Docs</h1>
       <p className="max-w-sm text-sm text-ink-muted">
         This project&apos;s plans, notes and decisions. Choose a page from the list
         {roleAtLeast(project?.myRole, "MEMBER") && ", or add one with the + button"}.

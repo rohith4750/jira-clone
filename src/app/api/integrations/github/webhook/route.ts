@@ -1,10 +1,9 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
+import { syncPullRequest } from "@/backend/smart-links";
 import { logActivity } from "@/backend/ticket-events";
-
-// Matches ticket keys like PYT-12 or PYW-4 in commit messages / PR titles / branches
-const TICKET_KEY_REGEX = /\b([A-Z]{2,8}-\d+)\b/g;
+import { findTicketKeys } from "@/shared/repos";
 
 function signatureMatches(rawBody: Buffer, secret: string, signature: string): boolean {
   const expected = Buffer.from(`sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`);
@@ -40,7 +39,7 @@ export async function POST(req: NextRequest) {
     if (eventType === "push" && Array.isArray(payload.commits)) {
       for (const commit of payload.commits) {
         const message = String(commit.message || "");
-        const keys = Array.from(new Set(message.match(TICKET_KEY_REGEX) || []));
+        const keys = findTicketKeys(message);
         for (const key of keys) {
           const ticket = await prisma.ticket.findFirst({ where: { key, projectId: { in: projectIds } } });
           if (!ticket) continue;
@@ -69,28 +68,21 @@ export async function POST(req: NextRequest) {
       }
     } else if (eventType === "pull_request" && payload.pull_request) {
       const pr = payload.pull_request;
-      const text = `${pr.title || ""} ${pr.head?.ref || ""} ${pr.body || ""}`;
-      const keys = Array.from(new Set(text.match(TICKET_KEY_REGEX) || []));
-      const status =
-        pr.merged ? "MERGED" : pr.state === "closed" ? "CLOSED" : "OPEN";
-
-      for (const key of keys) {
-        const ticket = await prisma.ticket.findFirst({ where: { key, projectId: { in: projectIds } } });
-        if (!ticket) continue;
-        await prisma.githubLink.create({
-          data: {
-            ticketId: ticket.id,
-            kind: "PR",
-            externalId: `#${pr.number || 0}`,
-            title: String(pr.title || "Pull Request").slice(0, 180),
-            url: String(pr.html_url || "https://github.com"),
-            branch: pr.head?.ref ? String(pr.head.ref) : null,
-            author: String(pr.user?.login || "github"),
-            status,
-          },
-        });
-        linkedKeys.push(key);
-      }
+      const { keys } = await syncPullRequest(
+        projectIds,
+        {
+          number: Number(pr.number) || 0,
+          title: String(pr.title || "Pull Request"),
+          body: String(pr.body || ""),
+          url: String(pr.html_url || "https://github.com"),
+          branch: String(pr.head?.ref || ""),
+          author: String(pr.user?.login || "github"),
+          status: pr.merged ? "MERGED" : pr.state === "closed" ? "CLOSED" : "OPEN",
+          isFinished: Boolean(pr.merged) && pr.base?.ref === payload.repository?.default_branch,
+        },
+        null
+      );
+      linkedKeys.push(...keys);
     }
 
     return NextResponse.json({ ok: true, eventType, linkedKeys });

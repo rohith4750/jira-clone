@@ -1,3 +1,4 @@
+import { parseRepoName } from "@/shared/repos";
 import { z } from "zod";
 
 export const loginSchema = z.object({
@@ -51,7 +52,12 @@ export const updateProjectSchema = z.object({
   description: z.string().max(500).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   leadId: z.string().optional(),
-  githubRepo: z.string().max(150).nullable().optional(),
+  githubRepo: z
+    .string()
+    .max(150)
+    .refine((repo) => !repo || parseRepoName(repo) !== null, "Write the repository as owner/name")
+    .nullable()
+    .optional(),
   githubWebhookSecret: z.string().trim().min(16, "Webhook secret must be at least 16 characters").max(120).nullable().optional(),
   slackWebhookUrl: z.string().max(400).nullable().optional(),
   slackChannel: z.string().max(80).nullable().optional(),

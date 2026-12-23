@@ -141,6 +141,7 @@ export interface NotificationItem {
   type: string;
   title: string;
   message: string;
+  link: string | null;
   isRead: boolean;
   createdAt: string;
   actor: SafeUser | null;
@@ -245,6 +246,19 @@ export interface SavedSearchDTO {
   id: string;
   name: string;
   filters: SearchFilters;
+}
+
+/** GET /api/pages */
+export interface DocsHomeDTO {
+  pages: Array<{
+    id: string;
+    title: string;
+    editedAt: string;
+    updatedBy: { name: string } | null;
+    project: { key: string; name: string; color: string };
+  }>;
+  /** How many pages each project has, by project id */
+  counts: Record<string, number>;
 }
 
 /** GET /api/projects/[key]/pages */
