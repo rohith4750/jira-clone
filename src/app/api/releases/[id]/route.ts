@@ -3,7 +3,7 @@ import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { denyUnlessProjectRole } from "@/backend/project-access";
 import { updateReleaseSchema } from "@/backend/validations";
-import { dispatchSlackEvent, logActivity } from "@/backend/ticket-events";
+import { logActivity } from "@/backend/ticket-events";
 
 export async function PATCH(
   req: NextRequest,
@@ -45,11 +45,6 @@ export async function PATCH(
       action: "RELEASE_SHIPPED",
       field: "release",
       newValue: release.name,
-    });
-    await dispatchSlackEvent({
-      projectId: release.projectId,
-      event: "RELEASED",
-      message: `🎉 Release *${release.name}* has been shipped by ${auth.session.name}! ${release.description}`,
     });
   }
 

@@ -3,11 +3,11 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, GitPullRequest, Plus } from "lucide-react";
+import { GitPullRequest, Plus } from "lucide-react";
 import { useGetPullsQuery } from "@/frontend/api/services/repo-api";
-import { Pager, PullStateBadge, RepoStatus, useRepo } from "@/frontend/components/repo/RepoParts";
+import { BranchFlow, Pager, PullStateIcon, RepoStatus, useRepo } from "@/frontend/components/repo/RepoParts";
 import { AvatarStack } from "@/frontend/components/ui/Badges";
-import { cn, formatRelativeTime } from "@/shared/utils";
+import { formatRelativeTime } from "@/shared/utils";
 
 export default function PullsPage() {
   const repo = useRepo();
@@ -20,26 +20,29 @@ export default function PullsPage() {
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        {(["open", "closed"] as const).map((s) => (
-          <Link key={s} href={`${base}?state=${s}`} aria-current={s === state ? "page" : undefined} className={cn("btn-ghost text-xs", s === state && "bg-surface-muted font-semibold text-ink")}>
-            {s === "open" ? "Open" : "Merged and closed"}
-          </Link>
-        ))}
-        {repo.canReview && <Link href={`${base}/new`} className="btn-primary ml-auto text-xs"><Plus size={13} /> New pull request</Link>}
+      <div className="flex flex-wrap items-center gap-3">
+        <nav aria-label="Filter" className="segmented">
+          {(["open", "closed"] as const).map((s) => (
+            <Link key={s} href={`${base}?state=${s}`} aria-current={s === state ? "page" : undefined} className="segmented-item">
+              {s === "open" ? "Open" : "Merged and closed"}
+            </Link>
+          ))}
+        </nav>
+        {repo.canReview && <Link href={`${base}/new`} className="btn-primary ml-auto"><Plus size={15} /> New pull request</Link>}
       </div>
       {!currentData ? (
         <RepoStatus error={error} />
       ) : (
         <>
-          <section aria-label="Pull requests" className="card divide-y divide-border">
+          <section aria-label="Pull requests" className="card divide-y divide-border overflow-hidden">
             {currentData.items.map((pr) => (
-              <Link key={pr.number} href={`${base}/${pr.number}`} className="flex items-center gap-3 px-4 py-3 text-[13px] hover:bg-surface-muted">
-                <GitPullRequest size={16} className="shrink-0 text-ink-muted" />
+              <Link key={pr.number} href={`${base}/${pr.number}`} className="flex items-center gap-4 px-5 py-4 text-[13px] transition hover:bg-surface-muted/60">
+                <PullStateIcon state={pr.state} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-ink">{pr.title}</span>
-                  <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
-                    #{pr.number} by {pr.author} · updated {formatRelativeTime(pr.updatedAt)} · <span className="font-mono">{pr.branch}</span> <ArrowRight size={11} /> <span className="font-mono">{pr.base}</span>
+                  <span className="block truncate text-[15px] font-semibold text-ink">{pr.title}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+                    <span>#{pr.number} by {pr.author} · updated {formatRelativeTime(pr.updatedAt)}</span>
+                    <BranchFlow from={pr.branch} to={pr.base} />
                   </span>
                 </span>
                 {pr.reviewers.length > 0 && (
@@ -48,11 +51,13 @@ export default function PullsPage() {
                     <AvatarStack users={pr.reviewers.map((r) => r.user)} />
                   </span>
                 )}
-                <PullStateBadge state={pr.state} />
               </Link>
             ))}
             {currentData.items.length === 0 && (
-              <p className="px-4 py-10 text-center text-sm text-ink-muted">{state === "open" ? "No open pull requests." : "Nothing merged or closed yet."}</p>
+              <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+                <span className="icon-tile tone-blue h-12 w-12"><GitPullRequest size={22} /></span>
+                <p className="text-sm font-semibold text-ink">{state === "open" ? "No open pull requests" : "Nothing merged or closed yet"}</p>
+              </div>
             )}
           </section>
           <Pager page={page} hasMore={currentData.hasMore} onChange={(next) => router.push(`${base}?state=${state}&page=${next}`)} />

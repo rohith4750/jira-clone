@@ -210,8 +210,6 @@ export interface ProjectSummaryDTO {
   lead: SafeUser;
   ticketSeq: number;
   githubRepo: string | null;
-  slackChannel: string | null;
-  slackEnabled: boolean;
   createdAt: string;
   statuses: WorkflowStatusDTO[];
   stats: {

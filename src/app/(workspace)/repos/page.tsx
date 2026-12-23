@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileCode2, Lock, Plus } from "lucide-react";
+import { AlertTriangle, FileCode2, Lock, Plus } from "lucide-react";
 import { useCreateRepoMutation, useGetReposQuery } from "@/frontend/api/services/repo-api";
 import { RepoStatus } from "@/frontend/components/repo/RepoParts";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
@@ -30,10 +30,10 @@ export default function ReposPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4 p-4 lg:p-6">
+    <div className="mx-auto max-w-[1400px] space-y-5 p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold text-ink">Repositories</h1>
+          <h1 className="text-2xl font-bold leading-8 text-ink">Repositories</h1>
           <p className="text-sm text-ink-muted">The code of each project. It is stored on GitHub.</p>
         </div>
         {canCreate && (
@@ -60,14 +60,21 @@ export default function ReposPage() {
         {data.repos.map((repo) => {
           const content = (
             <>
-              <span className="flex items-center gap-2">
-                <FileCode2 size={16} className="shrink-0 text-ink-muted" />
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{repo.name}</span>
-                {repo.isPrivate && <Lock size={13} className="text-ink-muted" aria-label="Private" />}
+              <span className="flex items-center gap-3">
+                <span className={`icon-tile h-11 w-11 ${repo.problem ? "tone-amber" : "tone-blue"}`}>
+                  {repo.problem ? <AlertTriangle size={20} /> : <FileCode2 size={20} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-[15px] font-bold text-ink">{repo.name.split("/")[1]}</span>
+                    {repo.isPrivate && <Lock size={13} className="shrink-0 text-ink-muted" aria-label="Private" />}
+                  </span>
+                  <span className="block truncate text-xs text-ink-muted">{repo.name.split("/")[0]}</span>
+                </span>
               </span>
-              <span className="mt-2 line-clamp-2 min-h-[36px] text-xs text-ink-secondary">{repo.problem ?? (repo.description || "No description")}</span>
-              <span className="mt-3 flex items-center gap-2 text-xs text-ink-muted">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: repo.projectColor }} />
+              <span className="mt-4 line-clamp-2 min-h-[40px] flex-1 text-[13px] leading-5 text-ink-secondary">{repo.problem ?? (repo.description || "No description")}</span>
+              <span className="mt-4 flex items-center gap-2 border-t border-border pt-3 text-xs text-ink-muted">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: repo.projectColor }} />
                 <span className="truncate">{repo.projectName}</span>
                 <span className="ml-auto shrink-0">
                   {repo.language}
@@ -77,14 +84,14 @@ export default function ReposPage() {
             </>
           );
           return repo.problem ? (
-            <div key={repo.projectKey} className="card flex flex-col p-4">{content}</div>
+            <div key={repo.projectKey} className="card flex flex-col p-5">{content}</div>
           ) : (
-            <Link key={repo.projectKey} href={`/repos/${repo.projectKey}`} className="card flex flex-col p-4 transition hover:border-[#1a6fbe]">{content}</Link>
+            <Link key={repo.projectKey} href={`/repos/${repo.projectKey}`} className="card card-link flex flex-col p-5">{content}</Link>
           );
         })}
       </div>
       {data.repos.length === 0 && <p className="card px-4 py-10 text-center text-sm text-ink-muted">No project has a repository yet.</p>}
-      <p className="text-xs text-ink-muted">To use a repository you already have, enter its name in the project&apos;s Settings, under GitHub &amp; Slack.</p>
+      <p className="text-xs text-ink-muted">To use a repository you already have, enter its name in the project&apos;s Settings, under GitHub.</p>
 
       <Modal open={creating} onClose={() => setCreating(false)} title="New repository" description={`Created on GitHub under ${data.owner}.`}>
         <form onSubmit={submit("create", handleCreate)} className="space-y-4">

@@ -50,14 +50,14 @@ function FileDiff({ file, startsOpen, comments, onComment }: { file: DiffFile; s
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 border-b border-border bg-surface-muted/60 px-3 py-2 text-left text-xs"
+        className={cn("flex w-full items-center gap-2.5 bg-surface-muted/50 px-4 py-3 text-left text-[13px] transition hover:bg-surface-muted", open && "border-b border-border")}
       >
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <span className="min-w-0 flex-1 truncate font-mono font-semibold text-ink">
           {file.previousPath && `${file.previousPath} → `}
           {file.path}
         </span>
-        <span className="text-ink-muted">{file.status}</span>
+        <span className="shrink-0 text-xs capitalize text-ink-muted">{file.status}</span>
         <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">+{file.additions}</span>
         <span className="font-mono font-semibold text-red-700 dark:text-red-300">-{file.deletions}</span>
       </button>
@@ -68,7 +68,7 @@ function FileDiff({ file, startsOpen, comments, onComment }: { file: DiffFile; s
       )}
       {open && file.patch && (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse font-mono text-xs leading-5">
+          <table className="w-full border-collapse font-mono text-[12.5px] leading-[22px]">
             <tbody>
               {lines.map((line, i) => {
                 const side: Side = line.kind === "remove" ? "LEFT" : "RIGHT";
@@ -86,7 +86,7 @@ function FileDiff({ file, startsOpen, comments, onComment }: { file: DiffFile; s
                             type="button"
                             aria-label={`Comment on line ${number}`}
                             onClick={() => setWriting({ line: number, side })}
-                            className="flex h-5 items-center text-brand-600 opacity-0 focus:opacity-100 group-hover:opacity-100"
+                            className="flex h-[22px] items-center text-brand-600 opacity-0 focus:opacity-100 group-hover:opacity-100"
                           >
                             <MessageSquarePlus size={13} />
                           </button>
@@ -162,7 +162,7 @@ export function CommentForm({ label, onSave, onCancel }: { label: string; onSave
       <textarea
         aria-label={label}
         placeholder={`${label}. Markdown works here.`}
-        rows={3}
+        rows={4}
         maxLength={20000}
         autoFocus={Boolean(onCancel)}
         className="input-field"
@@ -170,8 +170,8 @@ export function CommentForm({ label, onSave, onCancel }: { label: string; onSave
         onChange={(e) => setBody(e.target.value)}
       />
       <div className="flex justify-end gap-2">
-        {onCancel && <button type="button" className="btn-secondary text-xs" onClick={onCancel}>Cancel</button>}
-        <LoadingButton type="submit" loading={isBusy("comment")} disabled={!body.trim()} className="btn-primary text-xs">Comment</LoadingButton>
+        {onCancel && <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>}
+        <LoadingButton type="submit" loading={isBusy("comment")} disabled={!body.trim()} className="btn-primary">Comment</LoadingButton>
       </div>
     </form>
   );

@@ -8,6 +8,7 @@ import {
   useDeleteCustomFieldMutation,
   useUpdateCustomFieldMutation,
 } from "@/frontend/api/services/projects-api";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { useAppActions } from "@/frontend/store/hooks";
@@ -33,6 +34,7 @@ export function CustomFieldsSettings({
   canManage: boolean;
 }) {
   const { toast } = useAppActions();
+  const confirm = useConfirm();
   const { run, submit, isBusy } = useBusy();
   const [addField] = useAddCustomFieldMutation();
   const [updateField] = useUpdateCustomFieldMutation();
@@ -65,7 +67,7 @@ export function CustomFieldsSettings({
   }
 
   async function remove(field: CustomFieldDTO) {
-    if (!confirm(`Delete ${field.name}? Its value will be removed from every ticket in this project.`)) return;
+    if (!(await confirm({ title: `Delete ${field.name}?`, description: "Its value will be removed from every ticket in this project.", confirmLabel: "Delete field", tone: "danger" }))) return;
     const { error } = await deleteField({ projectKey, id: field.id });
     if (!error) toast(`Deleted ${field.name}`);
   }

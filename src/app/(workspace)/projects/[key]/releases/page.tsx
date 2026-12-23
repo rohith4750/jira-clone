@@ -13,6 +13,7 @@ import { roleAtLeast } from "@/shared/roles";
 import { useAppActions } from "@/frontend/store/hooks";
 import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
 import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { Avatar, StatusPill, TypeIcon } from "@/frontend/components/ui/Badges";
@@ -25,6 +26,7 @@ export default function ReleasesPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
   const { toast, openTicket } = useAppActions();
+  const confirm = useConfirm();
 
   const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
   const { currentData: releases = [], isLoading: releasesLoading } = useGetReleasesQuery(projectKey);
@@ -53,7 +55,7 @@ export default function ReleasesPage() {
   }
 
   async function handleShipRelease(r: ReleaseWithTickets) {
-    if (!confirm(`Mark ${r.name} as Released? This posts a Slack announcement if enabled.`)) return;
+    if (!(await confirm({ title: `Release ${r.name}?`, description: "It will be marked as released, with today as its date.", confirmLabel: "Mark as released", icon: Rocket }))) return;
     const { error } = await updateRelease({ id: r.id, status: "RELEASED" });
     if (!error) toast(`🎉 ${r.name} shipped!`);
   }

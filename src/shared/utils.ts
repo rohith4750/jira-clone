@@ -25,6 +25,11 @@ export function formatShortDate(date: string | Date | null | undefined): string 
   return format(new Date(date), "MMM d, yyyy");
 }
 
+/** "1 ticket", "2 tickets" */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 export function formatCompactDate(date: string | Date | null | undefined): string {
   if (!date) return "";
   const d = new Date(date);

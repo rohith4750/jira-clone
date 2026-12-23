@@ -1,53 +1,59 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { Divider, IconButton, Menu, MenuItem, Tooltip } from "@mui/material";
-import { Check, LayoutGrid } from "lucide-react";
+import { Tooltip } from "@mui/material";
 import { AppMark } from "@/frontend/components/ui/Logo";
 import { APPS, type AppName } from "@/frontend/lib/apps";
-import { useAppSelector } from "@/frontend/store/hooks";
+import { cn } from "@/shared/utils";
 
-/** Opens the other apps. In a project, it goes to the same project there. */
-export function AppSwitcher({ current, projectKey }: { current: AppName; projectKey: string | null }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const isDark = useAppSelector((s) => s.ui.theme === "dark");
-
+/**
+ * The apps, always visible at the top of the side menu. In a project, each opens the same project there.
+ * `isRail` stacks the icons, for the collapsed menu.
+ */
+export function AppSwitcher({
+  current,
+  project,
+  isRail,
+  onNavigate,
+}: {
+  current: AppName;
+  project: { key: string; githubRepo: string | null } | null;
+  isRail: boolean;
+  onNavigate: () => void;
+}) {
   const hrefFor = (app: (typeof APPS)[number]) => {
-    if (!projectKey) return app.href;
-    if (app.name === "PyDocs") return `/projects/${projectKey}/pages`;
-    if (app.name === "PyRepo") return `/repos/${projectKey}`;
-    return `/projects/${projectKey}/board`;
+    if (!project) return app.href;
+    if (app.name === "PyDocs") return `/projects/${project.key}/pages`;
+    // Without a repository there is nothing to open, so it shows the list, where one can be created
+    if (app.name === "PyRepo") return project.githubRepo ? `/repos/${project.key}` : app.href;
+    return `/projects/${project.key}/board`;
   };
 
   return (
-    <>
-      <Tooltip title="Switch app" arrow>
-        <IconButton
-          size="small"
-          onClick={(e) => setAnchor(e.currentTarget)}
-          sx={{ color: "text.secondary" }}
-          aria-label="Switch app"
-          aria-haspopup="menu"
-          aria-expanded={Boolean(anchor)}
-        >
-          <LayoutGrid size={18} />
-        </IconButton>
-      </Tooltip>
-      <Menu open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { width: 290, mt: 0.5 } } }}>
-        <li className="px-4 pb-2 pt-1 text-xs font-bold text-ink-muted">PySuite</li>
-        <Divider />
-        {APPS.map((app) => (
-          <MenuItem key={app.name} component={Link} href={hrefFor(app)} selected={app.name === current} onClick={() => setAnchor(null)} sx={{ gap: 1.5, py: 1 }}>
-            <AppMark app={app.name} size={26} dark={isDark} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-bold text-ink">{app.name}</span>
-              <span className="block text-xs text-ink-muted">{app.description}</span>
-            </span>
-            {app.name === current && <Check size={15} className="text-ink-muted" />}
-          </MenuItem>
-        ))}
-      </Menu>
-    </>
+    <nav aria-label="Apps" className={cn("grid shrink-0 gap-1 border-b border-white/10 p-2", isRail ? "grid-cols-1 px-1.5" : "grid-cols-3")}>
+      {APPS.map((app) => {
+        const isCurrent = app.name === current;
+        return (
+          <Tooltip key={app.name} title={`${app.name}: ${app.description}`} placement={isRail ? "right" : "bottom"} arrow describeChild>
+            <Link
+              href={hrefFor(app)}
+              onClick={onNavigate}
+              aria-label={isRail ? app.label : undefined}
+              aria-current={isCurrent ? "true" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-semibold leading-none ring-1 ring-inset transition",
+                "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#54cedc]",
+                isRail ? "h-9" : "h-[52px]",
+                isCurrent ? "bg-white/15 text-white ring-[#0e9cb0]" : "text-white/75 ring-transparent hover:bg-white/10 hover:text-white"
+              )}
+            >
+              <AppMark app={app.name} size={20} dark />
+              {!isRail && app.label}
+            </Link>
+          </Tooltip>
+        );
+      })}
+    </nav>
   );
 }

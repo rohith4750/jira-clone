@@ -182,10 +182,6 @@ model Project {
   ticketSeq           Int      @default(0)
   githubRepo          String?
   githubWebhookSecret String?
-  slackWebhookUrl     String?
-  slackChannel        String?  @default("#pyticket-updates")
-  slackEnabled        Boolean  @default(false)
-  slackEvents         String   @default("[\"TICKET_CREATED\",\"STATUS_CHANGED\",\"RELEASED\"]")
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -198,7 +194,6 @@ model Project {
   labels          Label[]
   tickets         Ticket[]
   activityLogs    ActivityLog[]
-  slackLogs       SlackLog[]
   automationRules AutomationRule[]
   intakeForms     IntakeForm[]
   customFields    CustomField[]
@@ -488,7 +483,6 @@ model Ticket {
   activityLogs      ActivityLog[]
   notifications     Notification[]
   githubLinks       GithubLink[]
-  slackLogs         SlackLog[]
   customFieldValues CustomFieldValue[]
 
   @@unique([projectId, number])
@@ -666,7 +660,7 @@ model EmailOutbox {
 }
 
 // ---------------------------------------------------------------------------
-// Integrations: GitHub & Slack
+// Integrations: GitHub
 // ---------------------------------------------------------------------------
 
 model GithubLink {
@@ -684,21 +678,6 @@ model GithubLink {
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([ticketId])
-}
-
-model SlackLog {
-  id        String   @id @default(cuid())
-  projectId String
-  ticketId  String?
-  channel   String
-  message   String
-  status    String   @default("LOGGED")
-  createdAt DateTime @default(now())
-
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  ticket  Ticket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
-
-  @@index([projectId, createdAt])
 }
 
 // ---------------------------------------------------------------------------

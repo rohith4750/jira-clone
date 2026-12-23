@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Clock, Trash2 } from "lucide-react";
 import { useAddWorklogMutation, useDeleteWorklogMutation, useGetWorklogsQuery } from "@/frontend/api/services/tickets-api";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { parseDuration } from "@/frontend/lib/duration";
@@ -26,6 +27,7 @@ export function TimeTracking({
 }) {
   const { user } = useCurrentUser();
   const { toast } = useAppActions();
+  const confirm = useConfirm();
   const { run, submit, isBusy } = useBusy();
   const { currentData } = useGetWorklogsQuery(ticketKey);
   const [addWorklog] = useAddWorklogMutation();
@@ -65,7 +67,7 @@ export function TimeTracking({
   }
 
   async function removeLog(id: string) {
-    if (!confirm("Delete this time log?")) return;
+    if (!(await confirm({ title: "Delete this time log?", description: "Its time is taken off the total for this ticket.", confirmLabel: "Delete time log", tone: "danger" }))) return;
     const { error } = await deleteWorklog({ key: ticketKey, id });
     if (!error) toast("Time log deleted");
   }

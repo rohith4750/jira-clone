@@ -68,10 +68,6 @@ export interface ProjectDetailDTO {
   members: Array<{ userId: string; roleOverride: UserRole | null }>;
   customFields: CustomFieldDTO[];
   githubWebhookSecretSet: boolean;
-  slackWebhookUrl: string | null;
-  slackChannel: string | null;
-  slackEnabled: boolean;
-  slackEvents: string[];
   statuses: WorkflowStatusDTO[];
   labels: LabelDTO[];
   sprints: SprintDTO[];
@@ -79,13 +75,6 @@ export interface ProjectDetailDTO {
   workflowRules: WorkflowRuleItem[];
   automationRules: AutomationRuleItem[];
   intakeForms: IntakeFormItem[];
-  slackLogs: Array<{
-    id: string;
-    channel: string;
-    message: string;
-    status: string;
-    createdAt: string;
-  }>;
 }
 
 /** GET /api/projects/[key]/epics */

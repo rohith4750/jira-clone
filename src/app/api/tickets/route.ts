@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse, after } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Prisma, TicketPriority, TicketType } from "@prisma/client";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
@@ -11,7 +11,6 @@ import { resolvePlacement } from "@/backend/ticket-hierarchy";
 import {
   captureSprintSnapshot,
   createNotification,
-  dispatchSlackEvent,
   logActivity,
   runAutomations,
 } from "@/backend/ticket-events";
@@ -259,16 +258,6 @@ export async function POST(req: NextRequest) {
       skipSelf: true,
     });
   }
-
-  // Sent after the response, so creating a ticket doesn't wait on Slack
-  after(() =>
-    dispatchSlackEvent({
-      projectId: project.id,
-      event: "TICKET_CREATED",
-      ticketId: created.id,
-      message: `🆕 *${created.key}* (${created.type} · ${created.priority}) created by ${auth.session.name}: ${created.title}`,
-    })
-  );
 
   await runAutomations({
     projectId: project.id,

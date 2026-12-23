@@ -333,6 +333,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </Box>
 
+      <AppSwitcher current={app} project={activeProject} isRail={isRail} onNavigate={() => setMobileOpen(false)} />
+
       {/* Scrollable Navigation */}
       <Box sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", px: isRail ? 0.75 : 1, py: 1.25 }}>
         {/* Search Trigger */}
@@ -729,8 +731,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
                 </IconButton>
               </Tooltip>
-
-              <AppSwitcher current={app} projectKey={activeProject?.key ?? null} />
 
               <BackButton />
 

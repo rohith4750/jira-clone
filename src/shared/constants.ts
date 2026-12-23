@@ -1,4 +1,10 @@
-import { UserRole, TicketPriority, TicketType, StatusCategory, TicketLinkType } from "@prisma/client";
+import { UserRole, TicketPriority, TicketType, StatusCategory, SprintStatus, ReleaseStatus, TicketLinkType } from "@prisma/client";
+
+export const CATEGORY_LABEL: Record<StatusCategory, string> = { TODO: "To do", IN_PROGRESS: "In progress", DONE: "Done" };
+
+export const SPRINT_STATUS_LABEL: Record<SprintStatus, string> = { PLANNED: "Planned", ACTIVE: "Active", COMPLETED: "Completed" };
+
+export const RELEASE_STATUS_LABEL: Record<ReleaseStatus, string> = { UNRELEASED: "Not released", RELEASED: "Released", ARCHIVED: "Archived" };
 
 export const DEFAULT_WORKFLOW_PRESETS = {
   pyticket: {
@@ -156,7 +162,7 @@ export const PERMISSION_MATRIX = [
   { capability: "Create, start & complete sprints", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Create & ship releases / versions", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Create projects & edit custom workflows", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
-  { capability: "Configure automation rules, forms, GitHub & Slack", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
+  { capability: "Configure automation rules, forms & GitHub", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Manage users, roles & account status", ADMIN: true, MANAGER: false, MEMBER: false, VIEWER: false },
   { capability: "Delete projects permanently", ADMIN: true, MANAGER: false, MEMBER: false, VIEWER: false },
 ];
