@@ -1,99 +1,61 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2, Plus, Rocket, Tag } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import {
+  useCreateReleaseMutation,
+  useGetProjectQuery,
+  useGetReleasesQuery,
+  useUpdateReleaseMutation,
+} from "@/api/services/projects-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
+import { MissingRecord } from "@/components/ui/LoadError";
+import { LoadingButton } from "@/components/ui/LoadingButton";
+import { useBusy } from "@/hooks/useBusy";
 import { Avatar, StatusPill, TypeIcon } from "@/components/ui/Badges";
 import { Modal } from "@/components/ui/Modal";
 import { PyDatePicker } from "@/components/ui/PyDatePicker";
 import { cn, formatShortDate } from "@/lib/utils";
-import type { TicketType } from "@prisma/client";
-import type { ReleaseDTO, SafeUser, WorkflowStatusDTO } from "@/types";
-
-interface ReleaseWithTickets extends ReleaseDTO {
-  tickets: Array<{
-    id: string;
-    key: string;
-    title: string;
-    type: TicketType;
-    storyPoints: number | null;
-    status: WorkflowStatusDTO;
-    assignee: SafeUser | null;
-  }>;
-}
+import type { ReleaseWithTickets } from "@/types/api";
 
 export default function ReleasesPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user, toast, openTicket, ticketRefreshToken } = useApp();
+  const { user } = useCurrentUser();
+  const { toast, openTicket } = useAppActions();
 
-  const [project, setProject] = useState<{ id: string; key: string; name: string; color: string; description: string } | null>(null);
-  const [releases, setReleases] = useState<ReleaseWithTickets[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
+  const { currentData: releases = [], isLoading: releasesLoading } = useGetReleasesQuery(projectKey);
+  const loading = (projectFetching && !project) || releasesLoading;
+  const [createRelease] = useCreateReleaseMutation();
+  const [updateRelease] = useUpdateReleaseMutation();
   const [modalOpen, setModalOpen] = useState(false);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [releaseDate, setReleaseDate] = useState("");
 
+  const { run, submit, isBusy } = useBusy();
+
   const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
-
-  const loadData = useCallback(async () => {
-    try {
-      const [pRes, rRes] = await Promise.all([
-        fetch(`/api/projects/${projectKey}`, { cache: "no-store" }),
-        fetch(`/api/projects/${projectKey}/releases`, { cache: "no-store" }),
-      ]);
-      if (pRes.ok) {
-        const pd = await pRes.json();
-        setProject(pd.project);
-      }
-      if (rRes.ok) {
-        const rd = await rRes.json();
-        setReleases(rd.releases || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectKey]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData, ticketRefreshToken]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch(`/api/projects/${projectKey}/releases`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, description, releaseDate: releaseDate || null }),
-    });
-    if (res.ok) {
-      toast(`Release ${name} created!`);
-      setModalOpen(false);
-      setName("");
-      setDescription("");
-      setReleaseDate("");
-      loadData();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed to create release", "error");
-    }
+    const { error } = await createRelease({ projectKey, name, description, releaseDate: releaseDate || null });
+    if (error) return;
+    toast(`Release ${name} created!`);
+    setModalOpen(false);
+    setName("");
+    setDescription("");
+    setReleaseDate("");
   }
 
   async function handleShipRelease(r: ReleaseWithTickets) {
     if (!confirm(`Mark ${r.name} as Released? This posts a Slack announcement if enabled.`)) return;
-    const res = await fetch(`/api/releases/${r.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "RELEASED" }),
-    });
-    if (res.ok) {
-      toast(`🎉 ${r.name} shipped!`);
-      loadData();
-    }
+    const { error } = await updateRelease({ id: r.id, status: "RELEASED" });
+    if (!error) toast(`🎉 ${r.name} shipped!`);
   }
 
   if (loading) {
@@ -103,7 +65,7 @@ export default function ReleasesPage() {
       </div>
     );
   }
-  if (!project) return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
+  if (!project) return <MissingRecord what="Project" error={projectError} />;
 
   return (
     <div className="flex flex-col min-h-full">
@@ -165,13 +127,14 @@ export default function ReleasesPage() {
                       </p>
                     </div>
                     {canManage && rel.status === "UNRELEASED" && (
-                      <button
-                        type="button"
-                        onClick={() => handleShipRelease(rel)}
+                      <LoadingButton
+                        loading={isBusy(`ship-${rel.id}`)}
+                        icon={<Rocket size={13} />}
+                        onClick={() => run(`ship-${rel.id}`, () => handleShipRelease(rel))}
                         className="btn-primary py-1.5 text-xs"
                       >
-                        <Rocket size={13} /> Ship Release
-                      </button>
+                        Ship Release
+                      </LoadingButton>
                     )}
                   </div>
                 </div>
@@ -222,7 +185,7 @@ export default function ReleasesPage() {
       </div>
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Create Release">
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={submit("create", handleCreate)} className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-ink-secondary">Version Name *</label>
             <input required className="input-field font-mono" placeholder="v2.1.0" value={name} onChange={(e) => setName(e.target.value)} />
@@ -236,7 +199,7 @@ export default function ReleasesPage() {
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">Create Release</button>
+            <LoadingButton type="submit" loading={isBusy("create")} className="btn-primary">Create Release</LoadingButton>
           </div>
         </form>
       </Modal>

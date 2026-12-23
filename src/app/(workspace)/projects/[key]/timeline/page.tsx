@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { addDays, differenceInCalendarDays, format, max as dateMax, min as dateMin, startOfDay, subDays } from "date-fns";
 import {
@@ -14,52 +14,31 @@ import {
   Typography,
 } from "@mui/material";
 import { AlertOctagon, CalendarRange, Rocket, Tag, Zap } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useGetProjectQuery, useGetReleasesQuery, useGetSprintsQuery } from "@/api/services/projects-api";
+import { useGetTicketsQuery } from "@/api/services/tickets-api";
+import { useAppActions } from "@/store/hooks";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
+import { MissingRecord } from "@/components/ui/LoadError";
 import { AvatarStack, TypeIcon } from "@/components/ui/Badges";
 import type { ReleaseDTO, SprintDTO, TicketCardDTO } from "@/types";
 
-interface ProjectInfo {
-  id: string;
-  key: string;
-  name: string;
-  color: string;
-  description: string;
-}
+// Stable fallbacks, so the memos below don't rerun while data loads
+const NO_SPRINTS: SprintDTO[] = [];
+const NO_RELEASES: ReleaseDTO[] = [];
+const NO_TICKETS: TicketCardDTO[] = [];
 
 export default function TimelinePage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { openTicket, ticketRefreshToken } = useApp();
+  const { openTicket } = useAppActions();
 
-  const [project, setProject] = useState<ProjectInfo | null>(null);
-  const [sprints, setSprints] = useState<SprintDTO[]>([]);
-  const [releases, setReleases] = useState<ReleaseDTO[]>([]);
-  const [tickets, setTickets] = useState<TicketCardDTO[]>([]);
+  const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
+  const { currentData: sprints = NO_SPRINTS } = useGetSprintsQuery(projectKey);
+  const { currentData: releases = NO_RELEASES } = useGetReleasesQuery(projectKey);
+  const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey });
+  const loading = (projectFetching && !project) || ticketsLoading;
   const [zoom, setZoom] = useState<"week" | "month">("week");
   const [showReleases, setShowReleases] = useState(true);
-  const [loading, setLoading] = useState(true);
-
-  const loadData = useCallback(async () => {
-    try {
-      const [pRes, sRes, rRes, tRes] = await Promise.all([
-        fetch(`/api/projects/${projectKey}`, { cache: "no-store" }),
-        fetch(`/api/projects/${projectKey}/sprints`, { cache: "no-store" }),
-        fetch(`/api/projects/${projectKey}/releases`, { cache: "no-store" }),
-        fetch(`/api/tickets?projectKey=${projectKey}`, { cache: "no-store" }),
-      ]);
-      if (pRes.ok) setProject((await pRes.json()).project);
-      if (sRes.ok) setSprints((await sRes.json()).sprints || []);
-      if (rRes.ok) setReleases((await rRes.json()).releases || []);
-      if (tRes.ok) setTickets((await tRes.json()).tickets || []);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectKey]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData, ticketRefreshToken]);
 
   const today = useMemo(() => startOfDay(new Date()), []);
 
@@ -116,7 +95,7 @@ export default function TimelinePage() {
       </Box>
     );
   }
-  if (!project) return <Box sx={{ p: 6, textAlign: "center" }}>Project not found.</Box>;
+  if (!project) return <MissingRecord what="Project" error={projectError} />;
 
   const datedTickets = tickets.filter((t) => t.type !== "SUBTASK" && (t.dueDate || t.sprintId || t.type === "EPIC"));
   void rangeEnd;

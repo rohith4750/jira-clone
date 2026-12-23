@@ -1,10 +1,14 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { AlertOctagon, Loader2, RotateCcw, Search } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useGetProjectsQuery } from "@/api/services/projects-api";
+import { useBulkUpdateTicketsMutation, useGetTicketsQuery } from "@/api/services/tickets-api";
+import { useGetUsersQuery } from "@/api/services/workspace-api";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import {
   AvatarStack,
   BlockedBadge,
@@ -15,7 +19,6 @@ import {
   TypeIcon,
 } from "@/components/ui/Badges";
 import { cn } from "@/lib/utils";
-import type { ProjectSummaryDTO, SafeUser, TicketCardDTO } from "@/types";
 
 export default function SearchPage() {
   return (
@@ -27,16 +30,15 @@ export default function SearchPage() {
 
 function SearchContent() {
   const params = useSearchParams();
-  const { openTicket, ticketRefreshToken, toast, user } = useApp();
+  const { user } = useCurrentUser();
+  const { openTicket, toast } = useAppActions();
+  const { data: projects = [] } = useGetProjectsQuery({ compact: true });
+  const { data: users = [] } = useGetUsersQuery();
+  const [bulkUpdate, { isLoading: bulkApplying }] = useBulkUpdateTicketsMutation();
 
-  const [projects, setProjects] = useState<ProjectSummaryDTO[]>([]);
-  const [users, setUsers] = useState<SafeUser[]>([]);
-  const [tickets, setTickets] = useState<TicketCardDTO[]>([]);
-  const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkPriority, setBulkPriority] = useState("");
   const [bulkAssignee, setBulkAssignee] = useState("");
-  const [bulkApplying, setBulkApplying] = useState(false);
 
   const canEdit = user && user.role !== "VIEWER";
 
@@ -46,26 +48,12 @@ function SearchContent() {
 
   async function applyBulk(payload: Record<string, unknown>, msg: string) {
     if (selectedIds.length === 0) return;
-    setBulkApplying(true);
-    try {
-      const res = await fetch("/api/tickets/bulk-update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticketIds: selectedIds, ...payload }),
-      });
-      if (res.ok) {
-        toast(`${msg} (${selectedIds.length} tickets)`);
-        setSelectedIds([]);
-        setBulkPriority("");
-        setBulkAssignee("");
-        runSearch();
-      } else {
-        const d = await res.json();
-        toast(d.error || "Bulk update failed", "error");
-      }
-    } finally {
-      setBulkApplying(false);
-    }
+    const { error } = await bulkUpdate({ ticketIds: selectedIds, ...payload });
+    if (error) return;
+    toast(`${msg} (${selectedIds.length} tickets)`);
+    setSelectedIds([]);
+    setBulkPriority("");
+    setBulkAssignee("");
   }
 
   const [q, setQ] = useState(params.get("q") || "");
@@ -78,46 +66,25 @@ function SearchContent() {
   const [openOnly, setOpenOnly] = useState(params.get("open") === "true");
   const [unassignedOnly, setUnassignedOnly] = useState(false);
 
-  useEffect(() => {
-    Promise.all([
-      fetch("/api/projects").then((r) => r.json()),
-      fetch("/api/users").then((r) => r.json()),
-    ])
-      .then(([p, u]) => {
-        setProjects(p.projects || []);
-        setUsers(u.users || []);
-      })
-      .catch(() => {});
-  }, []);
-
-  const runSearch = useCallback(async () => {
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams({ includeSubtasks: "true" });
-      if (q.trim()) qs.set("q", q.trim());
-      if (projectKey) qs.set("projectKey", projectKey);
-      if (type) qs.set("type", type);
-      if (priority) qs.set("priority", priority);
-      if (assigneeId) qs.set("assigneeId", assigneeId);
-      if (blockedOnly) qs.set("blocked", "true");
-      if (mineOnly) qs.set("mine", "true");
-      if (openOnly) qs.set("open", "true");
-      if (unassignedOnly) qs.set("unassigned", "true");
-
-      const res = await fetch(`/api/tickets?${qs.toString()}`, { cache: "no-store" });
-      if (res.ok) {
-        const d = await res.json();
-        setTickets(d.tickets || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [q, projectKey, type, priority, assigneeId, blockedOnly, mineOnly, openOnly, unassignedOnly]);
-
-  useEffect(() => {
-    const t = setTimeout(runSearch, 180);
-    return () => clearTimeout(t);
-  }, [runSearch, ticketRefreshToken]);
+  const filters = useMemo(
+    () => ({
+      includeSubtasks: true,
+      q: q.trim(),
+      projectKey,
+      type,
+      priority,
+      assigneeId,
+      blocked: blockedOnly,
+      mine: mineOnly,
+      open: openOnly,
+      unassigned: unassignedOnly,
+    }),
+    [q, projectKey, type, priority, assigneeId, blockedOnly, mineOnly, openOnly, unassignedOnly]
+  );
+  const activeFilters = useDebouncedValue(filters, 180);
+  const { currentData, isFetching } = useGetTicketsQuery(activeFilters);
+  const tickets = currentData ?? [];
+  const loading = isFetching && !currentData;
 
   function resetFilters() {
     setQ("");

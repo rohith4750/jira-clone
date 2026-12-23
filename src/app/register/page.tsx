@@ -6,11 +6,14 @@ import { useRouter } from "next/navigation";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { PyTicketLogo } from "@/components/ui/Logo";
-import { useApp } from "@/components/providers/AppProvider";
+import { getErrorMessage } from "@/api/errors";
+import { useAuthActions } from "@/hooks/useAuthActions";
+import { useAppActions } from "@/store/hooks";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { refreshMe, toast } = useApp();
+  const { register } = useAuthActions();
+  const { toast } = useAppActions();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,20 +27,12 @@ export default function RegisterPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, title, department }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Could not create account");
-        return;
-      }
-      await refreshMe();
-      toast(`Welcome to PyTicket, ${data.user.name}!`);
+      const { user } = await register({ name, email, password, title, department });
+      toast(`Welcome to PyTicket, ${user.name}!`);
       router.push("/");
       router.refresh();
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not create account"));
     } finally {
       setLoading(false);
     }

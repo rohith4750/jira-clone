@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import {
@@ -16,64 +16,48 @@ import {
   Trash2,
   Workflow,
 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import {
+  useAddAutomationMutation,
+  useAddStatusMutation,
+  useAddWorkflowRuleMutation,
+  useDeleteAutomationMutation,
+  useDeleteStatusMutation,
+  useDeleteWorkflowRuleMutation,
+  useGetProjectQuery,
+  useReorderStatusesMutation,
+  useTestSlackMutation,
+  useToggleAutomationMutation,
+  useUpdateProjectMutation,
+} from "@/api/services/projects-api";
+import { useGetUsersQuery } from "@/api/services/workspace-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
+import { MissingRecord } from "@/components/ui/LoadError";
+import { LoadingButton } from "@/components/ui/LoadingButton";
+import { useBusy } from "@/hooks/useBusy";
 import { cn, formatRelativeTime } from "@/lib/utils";
-import type { SafeUser, WorkflowStatusDTO } from "@/types";
-
-interface ProjectDetail {
-  id: string;
-  key: string;
-  name: string;
-  description: string;
-  color: string;
-  githubRepo: string | null;
-  githubWebhookSecret: string | null;
-  slackWebhookUrl: string | null;
-  slackChannel: string | null;
-  slackEnabled: boolean;
-  slackEvents: string[];
-  statuses: WorkflowStatusDTO[];
-  workflowRules: Array<{
-    id: string;
-    fromStatus: WorkflowStatusDTO | null;
-    toStatus: WorkflowStatusDTO;
-    requiredRole: string | null;
-    requireAssignee: boolean;
-    requireComment: boolean;
-    description: string;
-  }>;
-  automationRules: Array<{
-    id: string;
-    name: string;
-    description: string;
-    enabled: boolean;
-    triggerEvent: string;
-    conditionField: string | null;
-    conditionValue: string | null;
-    actionType: string;
-    actionValue: string;
-    executionCount: number;
-    lastRunAt: string | null;
-  }>;
-  slackLogs: Array<{
-    id: string;
-    channel: string;
-    message: string;
-    status: string;
-    createdAt: string;
-  }>;
-}
 
 export default function ProjectSettingsPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user, toast } = useApp();
+  const { user } = useCurrentUser();
+  const { toast } = useAppActions();
+
+  const { currentData: project, isFetching, error: projectError } = useGetProjectQuery(projectKey);
+  const { data: users = [] } = useGetUsersQuery();
+  const loading = isFetching && !project;
+  const [createStatus] = useAddStatusMutation();
+  const [reorderStatuses] = useReorderStatusesMutation();
+  const [removeStatus] = useDeleteStatusMutation();
+  const [createRule] = useAddWorkflowRuleMutation();
+  const [deleteRule] = useDeleteWorkflowRuleMutation();
+  const [createAutomation] = useAddAutomationMutation();
+  const [setAutomationEnabled] = useToggleAutomationMutation();
+  const [deleteAutomation] = useDeleteAutomationMutation();
+  const [updateProject] = useUpdateProjectMutation();
+  const [sendSlackTest] = useTestSlackMutation();
 
   const [tab, setTab] = useState<"workflow" | "automations" | "integrations">("workflow");
-  const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [users, setUsers] = useState<SafeUser[]>([]);
-  const [loading, setLoading] = useState(true);
 
   // New status form
   const [newStatusName, setNewStatusName] = useState("");
@@ -82,7 +66,10 @@ export default function ProjectSettingsPage() {
   const [newStatusWip, setNewStatusWip] = useState("");
 
   // New workflow rule form
-  const [ruleTo, setRuleTo] = useState("");
+  const [pickedRuleTo, setRuleTo] = useState("");
+  const statuses = project?.statuses ?? [];
+  // The last column until one is picked, or if the picked one was deleted
+  const ruleTo = statuses.some((s) => s.id === pickedRuleTo) ? pickedRuleTo : statuses[statuses.length - 1]?.id || "";
   const [ruleRole, setRuleRole] = useState("");
   const [ruleRequireAssignee, setRuleRequireAssignee] = useState(false);
   const [ruleRequireComment, setRuleRequireComment] = useState(false);
@@ -103,60 +90,37 @@ export default function ProjectSettingsPage() {
   const [slackUrl, setSlackUrl] = useState("");
   const [slackEvents, setSlackEvents] = useState<string[]>([]);
 
+  const { run, submit, isBusy } = useBusy();
+
   const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
 
-  const loadData = useCallback(async () => {
-    try {
-      const [pRes, uRes] = await Promise.all([
-        fetch(`/api/projects/${projectKey}`, { cache: "no-store" }),
-        fetch(`/api/users`, { cache: "no-store" }),
-      ]);
-      if (pRes.ok) {
-        const pd = await pRes.json();
-        const p: ProjectDetail = pd.project;
-        setProject(p);
-        setGhRepo(p.githubRepo || "");
-        setSlackEnabled(p.slackEnabled);
-        setSlackChannel(p.slackChannel || "#pyticket-updates");
-        setSlackUrl(p.slackWebhookUrl || "");
-        setSlackEvents(p.slackEvents || []);
-        setRuleTo(p.statuses[p.statuses.length - 1]?.id || "");
-      }
-      if (uRes.ok) {
-        const ud = await uRes.json();
-        setUsers(ud.users || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectKey]);
-
+  // Fill the form from the saved settings. These values keep their identity
+  // across refetches, so unsaved edits survive changes made elsewhere on the page.
+  const { id: projectId, githubRepo, slackEnabled: savedSlackEnabled, slackChannel: savedSlackChannel } = project ?? {};
+  const { slackWebhookUrl, slackEvents: savedSlackEvents } = project ?? {};
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!projectId) return;
+    setGhRepo(githubRepo || "");
+    setSlackEnabled(Boolean(savedSlackEnabled));
+    setSlackChannel(savedSlackChannel || "#pyticket-updates");
+    setSlackUrl(slackWebhookUrl || "");
+    setSlackEvents(savedSlackEvents ?? []);
+  }, [projectId, githubRepo, savedSlackEnabled, savedSlackChannel, slackWebhookUrl, savedSlackEvents]);
 
   async function addStatus(e: React.FormEvent) {
     e.preventDefault();
     if (!newStatusName.trim()) return;
-    const res = await fetch(`/api/projects/${projectKey}/statuses`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: newStatusName,
-        category: newStatusCat,
-        color: newStatusColor,
-        wipLimit: newStatusWip ? Number(newStatusWip) : null,
-      }),
+    const { error } = await createStatus({
+      projectKey,
+      name: newStatusName,
+      category: newStatusCat,
+      color: newStatusColor,
+      wipLimit: newStatusWip ? Number(newStatusWip) : null,
     });
-    if (res.ok) {
-      setNewStatusName("");
-      setNewStatusWip("");
-      toast("Workflow status added");
-      loadData();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed", "error");
-    }
+    if (error) return;
+    setNewStatusName("");
+    setNewStatusWip("");
+    toast("Workflow status added");
   }
 
   async function reorderStatus(idx: number, delta: -1 | 1) {
@@ -166,119 +130,74 @@ export default function ProjectSettingsPage() {
     const copy = [...project.statuses];
     const [moved] = copy.splice(idx, 1);
     copy.splice(target, 0, moved);
-    await fetch(`/api/projects/${projectKey}/statuses`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderedIds: copy.map((s) => s.id) }),
-    });
-    loadData();
+    await reorderStatuses({ projectKey, orderedIds: copy.map((s) => s.id) });
   }
 
   async function deleteStatus(id: string) {
     if (!confirm("Delete this status? Tickets in it will move to the first remaining status.")) return;
-    const res = await fetch(`/api/projects/${projectKey}/statuses?id=${id}`, { method: "DELETE" });
-    const d = await res.json();
-    if (res.ok) {
-      toast("Status removed");
-      loadData();
-    } else {
-      toast(d.error || "Failed", "error");
-    }
+    const { error } = await removeStatus({ projectKey, id });
+    if (!error) toast("Status removed");
   }
 
   async function addWorkflowRule(e: React.FormEvent) {
     e.preventDefault();
     if (!ruleTo) return;
-    const res = await fetch(`/api/projects/${projectKey}/workflow-rules`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        toStatusId: ruleTo,
-        requiredRole: ruleRole || null,
-        requireAssignee: ruleRequireAssignee,
-        requireComment: ruleRequireComment,
-        description: ruleDesc,
-      }),
+    const { error } = await createRule({
+      projectKey,
+      toStatusId: ruleTo,
+      requiredRole: ruleRole || null,
+      requireAssignee: ruleRequireAssignee,
+      requireComment: ruleRequireComment,
+      description: ruleDesc,
     });
-    if (res.ok) {
-      setRuleDesc("");
-      setRuleRole("");
-      setRuleRequireAssignee(false);
-      setRuleRequireComment(false);
-      toast("Transition rule added");
-      loadData();
-    }
+    if (error) return;
+    setRuleDesc("");
+    setRuleRole("");
+    setRuleRequireAssignee(false);
+    setRuleRequireComment(false);
+    toast("Transition rule added");
   }
 
   async function addAutomation(e: React.FormEvent) {
     e.preventDefault();
     if (!autoName.trim() || !autoActionVal.trim()) return;
-    const res = await fetch(`/api/projects/${projectKey}/automations`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: autoName,
-        triggerEvent: autoTrigger,
-        conditionField: autoCondVal ? autoCondField : null,
-        conditionValue: autoCondVal || null,
-        actionType: autoActionType,
-        actionValue: autoActionVal,
-      }),
+    const { error } = await createAutomation({
+      projectKey,
+      name: autoName,
+      triggerEvent: autoTrigger,
+      conditionField: autoCondVal ? autoCondField : null,
+      conditionValue: autoCondVal || null,
+      actionType: autoActionType,
+      actionValue: autoActionVal,
     });
-    if (res.ok) {
-      setAutoName("");
-      setAutoCondVal("");
-      setAutoActionVal("");
-      toast("Automation rule created!");
-      loadData();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed", "error");
-    }
+    if (error) return;
+    setAutoName("");
+    setAutoCondVal("");
+    setAutoActionVal("");
+    toast("Automation rule created!");
   }
 
   async function toggleAutomation(id: string, enabled: boolean) {
-    await fetch(`/api/projects/${projectKey}/automations`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, enabled }),
-    });
-    loadData();
+    await setAutomationEnabled({ projectKey, id, enabled });
   }
 
   async function saveIntegrations(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch(`/api/projects/${projectKey}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        githubRepo: ghRepo || null,
-        slackEnabled,
-        slackChannel,
-        slackWebhookUrl: slackUrl || null,
-        slackEvents,
-      }),
+    const { error } = await updateProject({
+      projectKey,
+      githubRepo: ghRepo || null,
+      slackEnabled,
+      slackChannel,
+      slackWebhookUrl: slackUrl || null,
+      slackEvents,
     });
-    if (res.ok) {
-      toast("Integration settings saved!");
-      loadData();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed to save", "error");
-    }
+    if (!error) toast("Integration settings saved!");
   }
 
   async function testSlack() {
     if (!project) return;
-    const res = await fetch("/api/integrations/slack/test", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ projectId: project.id }),
-    });
-    if (res.ok) {
-      toast("Test Slack message dispatched!");
-      loadData();
-    }
+    const { error } = await sendSlackTest({ projectId: project.id });
+    if (!error) toast("Test Slack message dispatched!");
   }
 
   if (loading) {
@@ -288,7 +207,7 @@ export default function ProjectSettingsPage() {
       </div>
     );
   }
-  if (!project) return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
+  if (!project) return <MissingRecord what="Project" error={projectError} />;
 
   return (
     <div className="flex flex-col min-h-full">
@@ -373,20 +292,20 @@ export default function ProjectSettingsPage() {
                     )}
                     <div className="flex-1" />
                     {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => deleteStatus(s.id)}
+                      <LoadingButton
+                        loading={isBusy(`status-${s.id}`)}
+                        icon={<Trash2 size={14} />}
+                        aria-label="Delete status"
+                        onClick={() => run(`status-${s.id}`, () => deleteStatus(s.id))}
                         className="rounded p-1 text-ink-muted hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      />
                     )}
                   </div>
                 ))}
               </div>
 
               {canManage && (
-                <form onSubmit={addStatus} className="grid grid-cols-1 gap-2.5 border-t border-border pt-4 sm:grid-cols-12">
+                <form onSubmit={submit("add-status", addStatus)} className="grid grid-cols-1 gap-2.5 border-t border-border pt-4 sm:grid-cols-12">
                   <input
                     required
                     className="input-field text-xs sm:col-span-4"
@@ -419,9 +338,9 @@ export default function ProjectSettingsPage() {
                     onChange={(e) => setNewStatusColor(e.target.value)}
                     className="h-9 w-full cursor-pointer rounded-lg border border-border bg-surface-elevated p-1 sm:col-span-1"
                   />
-                  <button type="submit" className="btn-primary text-xs sm:col-span-2">
-                    <Plus size={14} /> Add
-                  </button>
+                  <LoadingButton type="submit" loading={isBusy("add-status")} icon={<Plus size={14} />} className="btn-primary text-xs sm:col-span-2">
+                    Add
+                  </LoadingButton>
                 </form>
               )}
             </section>
@@ -453,18 +372,15 @@ export default function ProjectSettingsPage() {
                       {rule.description && <p className="text-[11px] text-ink-muted">{rule.description}</p>}
                     </div>
                     {canManage && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await fetch(`/api/projects/${projectKey}/workflow-rules?id=${rule.id}`, {
-                            method: "DELETE",
-                          });
-                          loadData();
-                        }}
+                      <LoadingButton
+                        loading={isBusy(`rule-${rule.id}`)}
+                        icon={<Trash2 size={14} />}
+                        aria-label="Delete rule"
+                        onClick={() =>
+                          run(`rule-${rule.id}`, () => deleteRule({ projectKey, id: rule.id }))
+                        }
                         className="text-ink-muted hover:text-red-600"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      />
                     )}
                   </div>
                 ))}
@@ -474,7 +390,7 @@ export default function ProjectSettingsPage() {
               </div>
 
               {canManage && (
-                <form onSubmit={addWorkflowRule} className="space-y-3 border-t border-border pt-4 text-xs">
+                <form onSubmit={submit("add-rule", addWorkflowRule)} className="space-y-3 border-t border-border pt-4 text-xs">
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <TextField
                       select
@@ -527,9 +443,9 @@ export default function ProjectSettingsPage() {
                         Require comment
                       </label>
                     </div>
-                    <button type="submit" className="btn-primary py-1.5 text-xs">
-                      <Plus size={13} /> Add Rule
-                    </button>
+                    <LoadingButton type="submit" loading={isBusy("add-rule")} icon={<Plus size={13} />} className="btn-primary py-1.5 text-xs">
+                      Add Rule
+                    </LoadingButton>
                   </div>
                 </form>
               )}
@@ -582,18 +498,15 @@ export default function ProjectSettingsPage() {
                         >
                           {rule.enabled ? "Enabled" : "Paused"}
                         </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await fetch(`/api/projects/${projectKey}/automations?id=${rule.id}`, {
-                              method: "DELETE",
-                            });
-                            loadData();
-                          }}
+                        <LoadingButton
+                          loading={isBusy(`automation-${rule.id}`)}
+                          icon={<Trash2 size={14} />}
+                          aria-label="Delete rule"
+                          onClick={() =>
+                            run(`automation-${rule.id}`, () => deleteAutomation({ projectKey, id: rule.id }))
+                          }
                           className="rounded p-1 text-ink-muted hover:text-red-600"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        />
                       </div>
                     )}
                   </div>
@@ -601,7 +514,7 @@ export default function ProjectSettingsPage() {
               </div>
 
               {canManage && (
-                <form onSubmit={addAutomation} className="space-y-3 border-t border-border pt-4 text-xs">
+                <form onSubmit={submit("add-automation", addAutomation)} className="space-y-3 border-t border-border pt-4 text-xs">
                   <p className="font-semibold text-ink">Create New Rule</p>
                   <input
                     required
@@ -688,9 +601,9 @@ export default function ProjectSettingsPage() {
                         onChange={(e) => setAutoActionVal(e.target.value)}
                       />
                     )}
-                    <button type="submit" className="btn-primary text-xs">
-                      <Plus size={14} /> Add Rule
-                    </button>
+                    <LoadingButton type="submit" loading={isBusy("add-automation")} icon={<Plus size={14} />} className="btn-primary text-xs">
+                      Add Rule
+                    </LoadingButton>
                   </div>
                 </form>
               )}
@@ -701,7 +614,7 @@ export default function ProjectSettingsPage() {
         {/* INTEGRATIONS TAB */}
         {tab === "integrations" && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <form onSubmit={saveIntegrations} className="lg:col-span-7 space-y-5">
+            <form onSubmit={submit("save-integrations", saveIntegrations)} className="lg:col-span-7 space-y-5">
               {/* GitHub Card */}
               <section className="card p-5 space-y-3">
                 <div className="flex items-center gap-2">
@@ -793,12 +706,17 @@ export default function ProjectSettingsPage() {
 
                 {canManage && (
                   <div className="flex items-center gap-2 pt-2">
-                    <button type="submit" className="btn-primary text-xs">
+                    <LoadingButton type="submit" loading={isBusy("save-integrations")} className="btn-primary text-xs">
                       Save Settings
-                    </button>
-                    <button type="button" onClick={testSlack} className="btn-secondary text-xs">
-                      <Send size={13} /> Send Test Alert
-                    </button>
+                    </LoadingButton>
+                    <LoadingButton
+                      loading={isBusy("test-slack")}
+                      icon={<Send size={13} />}
+                      onClick={() => run("test-slack", testSlack)}
+                      className="btn-secondary text-xs"
+                    >
+                      Send Test Alert
+                    </LoadingButton>
                   </div>
                 )}
               </section>

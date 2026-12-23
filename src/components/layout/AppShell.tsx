@@ -50,11 +50,14 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useLogoutMutation } from "@/api/services/auth-api";
+import { useGetProjectsQuery } from "@/api/services/projects-api";
+import { useAppActions, useAppDispatch, useAppSelector, useCurrentUser } from "@/store/hooks";
+import { uiActions } from "@/store/ui-slice";
+import { LoadErrorBanner } from "@/components/ui/LoadError";
 import { PyTicketLogo } from "@/components/ui/Logo";
 import { Avatar } from "@/components/ui/Badges";
 import { cn } from "@/lib/utils";
-import type { ProjectSummaryDTO } from "@/types";
 
 const CommandPalette = dynamic(
   () => import("@/components/layout/CommandPalette").then((m) => m.CommandPalette),
@@ -69,32 +72,27 @@ const TicketDrawer = dynamic(
   { ssr: false }
 );
 
-const DRAWER_EXPANDED = 236;
-const DRAWER_COLLAPSED = 68;
+const DRAWER_EXPANDED = 212;
+const DRAWER_COLLAPSED = 56;
+// Compact rows on desktop; taller on the mobile drawer, where they are tapped
+const NAV_ROW_HEIGHT = { xs: 40, lg: 32 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const {
-    user,
-    unreadCount,
-    setUnreadCount,
-    theme,
-    toggleTheme,
-    openCreateTicket,
-    closeCreateTicket,
-    createModalOpen,
-    activeTicketKey,
-    closeTicket,
-    commandOpen,
-    setCommandOpen,
-    setUser,
-  } = useApp();
+  const dispatch = useAppDispatch();
+  const { user, unreadCount } = useCurrentUser();
+  const { openCreateTicket, setCommandOpen } = useAppActions();
+  const theme = useAppSelector((s) => s.ui.theme);
+  // Jira-style collapsible sidebar rail (persisted in localStorage)
+  const collapsed = useAppSelector((s) => s.ui.sidebarCollapsed);
+  const commandOpen = useAppSelector((s) => s.ui.commandOpen);
+  const createModalOpen = useAppSelector((s) => s.ui.createTicket !== null);
+  const drawerOpen = useAppSelector((s) => s.ui.activeTicketKey !== null);
+  const [logout] = useLogoutMutation();
 
-  const [projects, setProjects] = useState<ProjectSummaryDTO[]>([]);
+  const { data: projects = [], refetch: refetchProjects } = useGetProjectsQuery({ compact: true });
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Jira-style collapsible sidebar rail (persisted in localStorage)
-  const [collapsed, setCollapsed] = useState(false);
   // Collapsible nav sections inside the sidebar
   const [openGroups, setOpenGroups] = useState({
     workspace: true,
@@ -102,27 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     projects: true,
   });
 
-  useEffect(() => {
-    try {
-      if (localStorage.getItem("pyticket_sidebar_collapsed") === "true") {
-        setCollapsed(true);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("pyticket_sidebar_collapsed", String(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
+  const toggleCollapsed = () => dispatch(uiActions.sidebarToggled());
 
   // Jira shortcut: press `[` to toggle sidebar open/closed
   useEffect(() => {
@@ -135,57 +113,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         (e.target as HTMLElement)?.isContentEditable;
       if (!isTyping && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "[") {
         e.preventDefault();
-        toggleCollapsed();
+        dispatch(uiActions.sidebarToggled());
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [dispatch]);
 
   const projectMatch = pathname.match(/^\/projects\/([^/]+)/);
   const activeProjectKey = projectMatch ? projectMatch[1].toUpperCase() : null;
   const activeProject = projects.find((p) => p.key === activeProjectKey) || null;
 
+  // Someone else may have created the project we just navigated to
+  const isUnknownProject = Boolean(activeProjectKey && projects.length > 0 && !activeProject);
   useEffect(() => {
-    let active = true;
-    fetch("/api/projects?compact=1")
-      .then((r) => (r.ok ? r.json() : { projects: [] }))
-      .then((d) => {
-        if (active) setProjects(d.projects || []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Refresh project list only if navigating to a newly created project key not yet in state
-  useEffect(() => {
-    if (!activeProjectKey || projects.length === 0) return;
-    if (!projects.some((p) => p.key === activeProjectKey)) {
-      fetch("/api/projects?compact=1")
-        .then((r) => (r.ok ? r.json() : { projects: [] }))
-        .then((d) => setProjects(d.projects || []))
-        .catch(() => {});
-    }
-  }, [activeProjectKey, projects]);
+    if (isUnknownProject) refetchProjects();
+  }, [isUnknownProject, activeProjectKey, refetchProjects]);
 
   async function handleLogout() {
-    try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-    } finally {
-      setUser(null);
-      setUnreadCount(0);
-      setProjects([]);
-      closeTicket();
-      closeCreateTicket();
-      setCommandOpen(false);
-      window.location.replace("/login");
-    }
+    const { error } = await logout();
+    if (error) return; // Still signed in; the failure shows as a toast
+    // A full page load also empties the store
+    window.location.replace("/login");
   }
 
   const mainNav = [
@@ -223,8 +172,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         sx={{
           position: "relative",
           borderRadius: "8px",
-          px: isRail ? 0 : 1.5,
-          py: 0.85,
+          px: isRail ? 0 : 1.25,
+          py: 0,
+          height: NAV_ROW_HEIGHT,
           justifyContent: isRail ? "center" : "flex-start",
           color: item.active ? "#ffffff" : "rgba(255,255,255,0.82)",
           bgcolor: item.active ? "rgba(255,255,255,0.11)" : "transparent",
@@ -268,6 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <>
             <ListItemText
               primary={item.label}
+              sx={{ my: 0 }}
               slotProps={{
                 primary: {
                   sx: { fontSize: "0.8rem", fontWeight: item.active ? 600 : 400 },
@@ -322,7 +273,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           display: "flex",
           alignItems: "center",
           justifyContent: isRail ? "center" : "space-between",
-          px: isRail ? 1 : 2,
+          px: isRail ? 1 : 1.5,
           borderBottom: "1px solid rgba(255,255,255,0.1)",
         }}
       >
@@ -342,7 +293,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Box>
 
       {/* Scrollable Navigation */}
-      <Box sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", px: isRail ? 1 : 1.5, py: 1.75 }}>
+      <Box sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", px: isRail ? 0.75 : 1, py: 1.25 }}>
         {/* Search Trigger */}
         {isRail ? (
           <Tooltip title="Search tickets (⌘K)" placement="right" arrow>
@@ -350,8 +301,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setCommandOpen(true)}
               sx={{
                 width: "100%",
-                height: 38,
-                mb: 1.5,
+                height: 32,
+                mb: 1,
                 borderRadius: "8px",
                 bgcolor: "rgba(255,255,255,0.06)",
                 border: "1px solid rgba(255,255,255,0.14)",
@@ -367,11 +318,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             fullWidth
             onClick={() => setCommandOpen(true)}
             sx={{
-              mb: 1.75,
+              mb: 1.25,
               justifyContent: "flex-start",
               gap: 1,
               px: 1.25,
-              py: 0.85,
+              py: 0.5,
               borderRadius: "8px",
               bgcolor: "rgba(255,255,255,0.06)",
               border: "1px solid rgba(255,255,255,0.14)",
@@ -405,7 +356,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setOpenGroups((g) => ({ ...g, workspace: !g.workspace }))}
-            className="flex w-full items-center justify-between px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/50 hover:text-white/80 transition"
+            className="flex w-full items-center justify-between px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/50 hover:text-white/80 transition"
           >
             <span>Workspace</span>
             <ChevronDown
@@ -415,7 +366,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         )}
         <Collapse in={isRail || openGroups.workspace}>
-          <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.35 }}>
+          <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
             {mainNav.map((item) => renderNavItem(item, isRail))}
           </List>
         </Collapse>
@@ -423,12 +374,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Active Project Collapsible Group */}
         {activeProject && (
           <>
-            <Divider sx={{ my: 1.75, borderColor: "rgba(255,255,255,0.1)" }} />
+            <Divider sx={{ my: 1, borderColor: "rgba(255,255,255,0.1)" }} />
             {!isRail && (
               <button
                 type="button"
                 onClick={() => setOpenGroups((g) => ({ ...g, activeProject: !g.activeProject }))}
-                className="flex w-full items-center justify-between gap-2 px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#54cedc] hover:text-white transition"
+                className="flex w-full items-center justify-between gap-2 px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#54cedc] hover:text-white transition"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="h-2 w-2 rounded-sm shrink-0" style={{ backgroundColor: activeProject.color }} />
@@ -441,7 +392,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             )}
             <Collapse in={isRail || openGroups.activeProject}>
-              <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.35 }}>
+              <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
                 {projectNav.map((item) =>
                   renderNavItem(
                     {
@@ -457,9 +408,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Projects Switcher Group */}
-        <Divider sx={{ my: 1.75, borderColor: "rgba(255,255,255,0.1)" }} />
+        <Divider sx={{ my: 1, borderColor: "rgba(255,255,255,0.1)" }} />
         {!isRail && (
-          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", px: 1.25, pb: 0.75 }}>
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", px: 1.25, pb: 0.5 }}>
             <button
               type="button"
               onClick={() => setOpenGroups((g) => ({ ...g, projects: !g.projects }))}
@@ -477,7 +428,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Box>
         )}
         <Collapse in={isRail || openGroups.projects}>
-          <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.35 }}>
+          <List disablePadding sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
             {projects.map((p) => {
               const isCurrent = activeProjectKey === p.key;
               const row = (
@@ -489,8 +440,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   sx={{
                     borderRadius: "8px",
                     px: isRail ? 0 : 1.25,
-                    py: 0.7,
-                    gap: isRail ? 0 : 1.25,
+                    py: 0,
+                    height: NAV_ROW_HEIGHT,
+                    gap: isRail ? 0 : 1,
                     justifyContent: isRail ? "center" : "flex-start",
                     color: isCurrent ? "#fff" : "rgba(255,255,255,0.78)",
                     bgcolor: isCurrent ? "rgba(255,255,255,0.10)" : "transparent",
@@ -519,6 +471,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <>
                       <ListItemText
                         primary={p.name}
+                        sx={{ my: 0 }}
                         slotProps={{
                           primary: {
                             sx: { fontSize: "0.78rem", fontWeight: isCurrent ? 600 : 400 },
@@ -547,7 +500,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Box>
 
       {/* Bottom User Card */}
-      <Box sx={{ p: isRail ? 1 : 1.5, borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+      <Box sx={{ p: isRail ? 0.75 : 1, borderTop: "1px solid rgba(255,255,255,0.1)" }}>
         {user ? (
           isRail ? (
             <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
@@ -570,9 +523,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               sx={{
                 display: "flex",
                 alignItems: "center",
-                gap: 1.25,
-                p: 1,
-                borderRadius: "10px",
+                gap: 1,
+                p: 0.75,
+                borderRadius: "8px",
                 bgcolor: "rgba(255,255,255,0.05)",
                 border: "1px solid rgba(255,255,255,0.14)",
               }}
@@ -799,7 +752,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Tooltip title={`Switch to ${theme === "light" ? "dark" : "light"} mode`} arrow>
                 <button
                   type="button"
-                  onClick={toggleTheme}
+                  onClick={() => dispatch(uiActions.themeToggled())}
                   aria-label="Toggle theme"
                   className="relative inline-flex h-[34px] w-[62px] items-center justify-between rounded-full bg-[var(--toggle-bg)] p-1 transition-colors"
                 >
@@ -834,6 +787,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Toolbar>
         </AppBar>
 
+        <LoadErrorBanner />
+
         {/* Scrollable Full-Bleed Page Outlet */}
         <Box component="main" sx={{ flex: 1, overflowY: "auto", minWidth: 0 }}>
           {children}
@@ -843,7 +798,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Global Overlays (lazy-loaded & mounted only when opened) */}
       {commandOpen && <CommandPalette />}
       {createModalOpen && <CreateTicketModal projects={projects} />}
-      {activeTicketKey && <TicketDrawer />}
+      {drawerOpen && <TicketDrawer />}
     </Box>
   );
 }

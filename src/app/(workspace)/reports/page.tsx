@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Alert, MenuItem, TextField } from "@mui/material";
 import {
   Bar,
@@ -18,62 +18,24 @@ import {
   YAxis,
 } from "recharts";
 import { AlertOctagon, BarChart3, CheckCircle2, Download, Layers, Loader2, TrendingDown } from "lucide-react";
-
-interface ReportData {
-  projects: Array<{ id: string; key: string; name: string; color: string }>;
-  activeProject: { id: string; key: string; name: string } | null;
-  sprints: Array<{ id: string; name: string; status: string }>;
-  selectedSprintId: string | null;
-  burndown: Array<{ date: string; ideal: number; actual: number | null; completed: number | null }>;
-  velocity: Array<{ name: string; fullName: string; status: string; committed: number; completed: number }>;
-  workload: Array<{ name: string; color: string; open: number; blocked: number; inProgress: number; done: number; points: number }>;
-  statusBreakdown: Array<{ name: string; color: string; count: number }>;
-  priorityBreakdown: Array<{ name: string; color: string; count: number }>;
-  summary: {
-    total: number;
-    done: number;
-    open: number;
-    blocked: number;
-    totalPoints: number;
-    donePoints: number;
-    completionRate: number;
-  };
-}
+import { getErrorMessage } from "@/api/errors";
+import { useGetReportsQuery } from "@/api/services/workspace-api";
 
 export default function ReportsPage() {
-  const [data, setData] = useState<ReportData | null>(null);
-  const [projectKey, setProjectKey] = useState("");
-  const [sprintId, setSprintId] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [pickedProject, setProjectKey] = useState("");
+  const [pickedSprint, setSprintId] = useState("");
+  const {
+    data,
+    isFetching: loading,
+    error: loadError,
+  } = useGetReportsQuery({ projectKey: pickedProject, sprintId: pickedSprint });
 
-  const loadReports = useCallback(async (pk: string, sid: string) => {
-    setLoading(true);
-    setError("");
-    try {
-      const qs = new URLSearchParams();
-      if (pk) qs.set("projectKey", pk);
-      if (sid) qs.set("sprintId", sid);
-      const res = await fetch(`/api/reports?${qs.toString()}`, { cache: "no-store" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        setError(body.error || `Failed to load reports (HTTP ${res.status}). If you recently updated the schema, restart the dev server after running npx prisma generate.`);
-        return;
-      }
-      const d: ReportData = await res.json();
-      setData(d);
-      if (!pk && d.activeProject) setProjectKey(d.activeProject.key);
-      if (!sid && d.selectedSprintId) setSprintId(d.selectedSprintId);
-    } catch {
-      setError("Could not reach /api/reports. Make sure the dev server and PostgreSQL are running.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadReports(projectKey, sprintId);
-  }, [projectKey, sprintId, loadReports]);
+  // Until the user picks one, show the project and sprint the server chose
+  const projectKey = pickedProject || data?.activeProject?.key || "";
+  const sprintId = pickedSprint || data?.selectedSprintId || "";
+  const error = loadError
+    ? getErrorMessage(loadError, "Could not load reports. Make sure the dev server and PostgreSQL are running.")
+    : "";
 
   if (loading && !data) {
     return (

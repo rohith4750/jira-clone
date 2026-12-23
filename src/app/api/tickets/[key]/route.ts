@@ -1,8 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import prisma from "@/lib/prisma";
 import { hasMinRole, requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
 import { updateTicketSchema } from "@/lib/validations";
+import { resolveLabelIds } from "@/lib/ticket-labels";
 import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/lib/ticket-queries";
+import { moveToSprint, resolvePlacement } from "@/lib/ticket-hierarchy";
 import {
   captureSprintSnapshot,
   createNotification,
@@ -35,6 +37,11 @@ export async function GET(
         include: {
           status: true,
           assignee: { select: SAFE_USER_SELECT },
+          assignees: {
+            include: { user: { select: SAFE_USER_SELECT } },
+            orderBy: { assignedAt: "asc" },
+          },
+          labels: { include: { label: true } },
         },
         orderBy: [{ rank: "asc" }, { createdAt: "asc" }],
       },
@@ -205,7 +212,24 @@ export async function PATCH(
     newStatus = targetStatus;
   }
 
-  const { labelIds, transitionComment, dueDate, assigneeIds, ...rest } = data;
+  const { labelIds: requestedLabelIds, transitionComment, dueDate, assigneeIds, type, sprintId, epicId, parentId, ...rest } = data;
+
+  const placementChange = { type, sprintId, epicId, parentId };
+  const { placement, error: placementError } = Object.values(placementChange).some((v) => v !== undefined)
+    ? await resolvePlacement({ projectId: existing.projectId, current: existing, change: placementChange })
+    : { placement: undefined, error: undefined };
+  if (placementError) {
+    return NextResponse.json({ error: placementError }, { status: 400 });
+  }
+
+  const labelIds =
+    requestedLabelIds !== undefined
+      ? await resolveLabelIds(existing.projectId, requestedLabelIds)
+      : undefined;
+  if (labelIds === null) {
+    return NextResponse.json({ error: "One of these labels doesn't belong to this project." }, { status: 400 });
+  }
+
   const normalizedAssigneeIds =
     assigneeIds !== undefined
       ? Array.from(new Set(assigneeIds.filter(Boolean)))
@@ -218,38 +242,44 @@ export async function PATCH(
         : null
       : existing.resolvedAt;
 
-  const updated = await prisma.ticket.update({
-    where: { id: existing.id },
-    data: {
-      ...rest,
-      ...(normalizedAssigneeIds !== undefined
-        ? {
-            assigneeId: normalizedAssigneeIds[0] ?? null,
-            assignees: {
-              deleteMany: {},
-              create: normalizedAssigneeIds.map((userId) => ({ userId })),
-            },
-          }
-        : data.assigneeId !== undefined
-        ? {
-            assignees: {
-              deleteMany: {},
-              ...(data.assigneeId ? { create: [{ userId: data.assigneeId }] } : {}),
-            },
-          }
-        : {}),
-      ...(dueDate !== undefined ? { dueDate: dueDate ? new Date(dueDate) : null } : {}),
-      resolvedAt,
-      ...(labelIds !== undefined
-        ? {
-            labels: {
-              deleteMany: {},
-              create: labelIds.map((labelId) => ({ labelId })),
-            },
-          }
-        : {}),
-    },
-    include: TICKET_CARD_INCLUDE,
+  const updated = await prisma.$transaction(async (tx) => {
+    if (placement && placement.sprintId !== existing.sprintId) {
+      await moveToSprint(tx, [existing.id], placement.sprintId);
+    }
+    return tx.ticket.update({
+      where: { id: existing.id },
+      data: {
+        ...rest,
+        ...placement,
+        ...(normalizedAssigneeIds !== undefined
+          ? {
+              assigneeId: normalizedAssigneeIds[0] ?? null,
+              assignees: {
+                deleteMany: {},
+                create: normalizedAssigneeIds.map((userId) => ({ userId })),
+              },
+            }
+          : data.assigneeId !== undefined
+          ? {
+              assignees: {
+                deleteMany: {},
+                ...(data.assigneeId ? { create: [{ userId: data.assigneeId }] } : {}),
+              },
+            }
+          : {}),
+        ...(dueDate !== undefined ? { dueDate: dueDate ? new Date(dueDate) : null } : {}),
+        resolvedAt,
+        ...(labelIds !== undefined
+          ? {
+              labels: {
+                deleteMany: {},
+                create: labelIds.map((labelId) => ({ labelId })),
+              },
+            }
+          : {}),
+      },
+      include: TICKET_CARD_INCLUDE,
+    });
   });
 
   if (transitionComment?.trim()) {
@@ -323,7 +353,7 @@ export async function PATCH(
       });
     }
   }
-  if (data.sprintId !== undefined && data.sprintId !== existing.sprintId) {
+  if (updated.sprintId !== existing.sprintId) {
     changes.push({
       action: "SPRINT_CHANGED",
       field: "sprint",
@@ -408,12 +438,15 @@ export async function PATCH(
       });
     }
 
-    await dispatchSlackEvent({
-      projectId: existing.projectId,
-      event: "STATUS_CHANGED",
-      ticketId: existing.id,
-      message: `🔄 *${existing.key}* moved from *${existing.status.name}* → *${newStatus.name}* by ${auth.session.name} (${updated.title})`,
-    });
+    // Sent after the response, so saving doesn't wait on Slack
+    after(() =>
+      dispatchSlackEvent({
+        projectId: existing.projectId,
+        event: "STATUS_CHANGED",
+        ticketId: existing.id,
+        message: `🔄 *${existing.key}* moved from *${existing.status.name}* → *${newStatus.name}* by ${auth.session.name} (${updated.title})`,
+      })
+    );
 
     await runAutomations({
       projectId: existing.projectId,

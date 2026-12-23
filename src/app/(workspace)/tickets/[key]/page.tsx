@@ -11,7 +11,7 @@ export default function TicketFullPage() {
   return (
     <div className="mx-auto max-w-6xl p-4 lg:p-6">
       <div className="card overflow-hidden min-h-[calc(100vh-7rem)]">
-        <TicketDetailPanel ticketKey={key} mode="page" />
+        <TicketDetailPanel key={key} ticketKey={key} mode="page" />
       </div>
     </div>
   );

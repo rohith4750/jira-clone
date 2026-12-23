@@ -1,16 +1,18 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   Box,
   Checkbox,
   Chip,
+  CircularProgress,
   FormControl,
   InputLabel,
   MenuItem,
   Select,
   Typography,
 } from "@mui/material";
+import { useCurrentUser } from "@/store/hooks";
 import { Avatar } from "@/components/ui/Badges";
 import type { SafeUser } from "@/types";
 
@@ -22,35 +24,73 @@ export function MultiAssigneeSelect({
   disabled = false,
   fullWidth = true,
   size = "small",
+  loading = false,
+  commitOnClose = false,
 }: {
   users: SafeUser[];
   value: string[];
-  onChange: (nextIds: string[]) => void;
+  onChange: (nextIds: string[]) => void | Promise<unknown>;
   label?: string;
   disabled?: boolean;
   fullWidth?: boolean;
   size?: "small" | "medium";
+  /** Shows a loader while the people list is being fetched. */
+  loading?: boolean;
+  /** Saves once when the menu closes, instead of on every tick. */
+  commitOnClose?: boolean;
 }) {
+  const { user: me } = useCurrentUser();
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const selectedIds = draft ?? value;
+  const locked = disabled || saving;
   const userMap = new Map(users.map((u) => [u.id, u]));
+  // Current user first, so assigning yourself is quick
+  const options = me
+    ? [...users.filter((u) => u.id === me.id), ...users.filter((u) => u.id !== me.id)]
+    : users;
+
+  async function commit(next: string[]) {
+    if (next.join() === value.join()) {
+      setDraft(null);
+      return;
+    }
+    setDraft(next);
+    setSaving(true);
+    try {
+      await onChange(next);
+    } finally {
+      setSaving(false);
+      setDraft(null);
+    }
+  }
 
   return (
-    <FormControl fullWidth={fullWidth} size={size} disabled={disabled}>
+    <FormControl fullWidth={fullWidth} size={size} disabled={locked}>
       {label && <InputLabel shrink>{label}</InputLabel>}
       <Select
         multiple
         displayEmpty
         notched={Boolean(label)}
         label={label || undefined}
-        value={value}
+        value={selectedIds}
         onChange={(e) => {
           const val = e.target.value;
-          onChange(typeof val === "string" ? val.split(",").filter(Boolean) : val);
+          const next = typeof val === "string" ? val.split(",").filter(Boolean) : val;
+          if (commitOnClose) setDraft(next);
+          else void onChange(next);
         }}
+        onClose={() => {
+          if (commitOnClose && draft) void commit(draft);
+        }}
+        endAdornment={
+          saving || loading ? <CircularProgress size={14} sx={{ mr: 3, flexShrink: 0 }} /> : undefined
+        }
         renderValue={(selected) => {
           if (!selected || selected.length === 0) {
             return (
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: "0.82rem" }}>
-                Unassigned
+                {loading ? "Loading people…" : "Unassigned"}
               </Typography>
             );
           }
@@ -90,11 +130,13 @@ export function MultiAssigneeSelect({
                     }
                     label={u.name.split(" ")[0]}
                     onDelete={
-                      disabled
+                      locked
                         ? undefined
                         : (ev) => {
                             ev.stopPropagation();
-                            onChange(value.filter((x) => x !== id));
+                            const next = selectedIds.filter((x) => x !== id);
+                            if (commitOnClose) void commit(next);
+                            else void onChange(next);
                           }
                     }
                     onMouseDown={(ev) => ev.stopPropagation()}
@@ -122,8 +164,8 @@ export function MultiAssigneeSelect({
           },
         }}
       >
-        {users.map((u) => {
-          const checked = value.includes(u.id);
+        {options.map((u) => {
+          const checked = selectedIds.includes(u.id);
           return (
             <MenuItem key={u.id} value={u.id}>
               <Checkbox size="small" checked={checked} sx={{ p: 0.25 }} />
@@ -131,6 +173,7 @@ export function MultiAssigneeSelect({
               <Box sx={{ minWidth: 0 }}>
                 <Typography noWrap sx={{ fontSize: "0.8rem", fontWeight: checked ? 600 : 500 }}>
                   {u.name}
+                  {u.id === me?.id ? " (you)" : ""}
                 </Typography>
                 <Typography noWrap sx={{ fontSize: "0.66rem", color: "text.secondary" }}>
                   {u.email}
@@ -141,7 +184,7 @@ export function MultiAssigneeSelect({
         })}
         {users.length === 0 && (
           <MenuItem disabled value="">
-            No team members available
+            {loading ? "Loading people…" : "No team members available"}
           </MenuItem>
         )}
       </Select>

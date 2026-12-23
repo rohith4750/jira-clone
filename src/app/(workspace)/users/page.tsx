@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Box,
   Button,
   Card,
   Chip,
   CircularProgress,
-  Divider,
+  IconButton,
   MenuItem,
   Switch,
   Table,
@@ -17,102 +17,38 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import { Check, Minus, Plus, Shield, Users } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { Check, Minus, Pencil, Plus, Shield, Trash2, Users } from "lucide-react";
+import { useGetUsersQuery, useUpdateUserMutation } from "@/api/services/workspace-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { Avatar, RoleBadge } from "@/components/ui/Badges";
-import { Modal } from "@/components/ui/Modal";
+import { DeleteUserDialog } from "@/components/users/DeleteUserDialog";
+import { UserFormModal } from "@/components/users/UserFormModal";
 import { PERMISSION_MATRIX } from "@/lib/constants";
 import type { SafeUser } from "@/types";
 import { UserRole } from "@prisma/client";
 
 export default function UsersPage() {
-  const { user: me, toast } = useApp();
-  const [users, setUsers] = useState<SafeUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
-
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<UserRole>("MEMBER");
-  const [title, setTitle] = useState("Software Engineer");
-  const [department, setDepartment] = useState("Engineering");
-  const [creating, setCreating] = useState(false);
+  const { user: me } = useCurrentUser();
+  const { toast } = useAppActions();
+  const { data: users = [], isLoading: loading } = useGetUsersQuery();
+  const [updateUser] = useUpdateUserMutation();
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<SafeUser | null>(null);
+  const [deleting, setDeleting] = useState<SafeUser | null>(null);
 
   const isAdmin = me?.role === "ADMIN";
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/users", { cache: "no-store" });
-      if (res.ok) {
-        const d = await res.json();
-        setUsers(d.users || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
-
-  async function handleCreateUser(e: React.FormEvent) {
-    e.preventDefault();
-    setCreating(true);
-    try {
-      const res = await fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, role, title, department }),
-      });
-      const d = await res.json();
-      if (!res.ok) {
-        toast(d.error || "Could not add user", "error");
-        return;
-      }
-      toast(`Added ${d.user.name} (${d.user.role})`);
-      setModalOpen(false);
-      setName("");
-      setEmail("");
-      setPassword("");
-      loadUsers();
-    } finally {
-      setCreating(false);
-    }
-  }
-
   async function updateRole(userId: string, newRole: UserRole) {
-    const res = await fetch(`/api/users/${userId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: newRole }),
-    });
-    const d = await res.json();
-    if (res.ok) {
-      toast(`Updated role to ${newRole}`);
-      loadUsers();
-    } else {
-      toast(d.error || "Failed", "error");
-    }
+    const { error } = await updateUser({ id: userId, role: newRole });
+    if (!error) toast(`Updated role to ${newRole}`);
   }
 
   async function toggleActive(u: SafeUser) {
-    const res = await fetch(`/api/users/${u.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive: !u.isActive }),
-    });
-    const d = await res.json();
-    if (res.ok) {
-      toast(`${u.name} ${!u.isActive ? "reactivated" : "deactivated"}`);
-      loadUsers();
-    } else {
-      toast(d.error || "Failed", "error");
-    }
+    const { error } = await updateUser({ id: u.id, isActive: !u.isActive });
+    if (!error) toast(`${u.name} ${!u.isActive ? "reactivated" : "deactivated"}`);
   }
 
   return (
@@ -125,7 +61,7 @@ export default function UsersPage() {
           </Typography>
         </Box>
         {isAdmin && (
-          <Button variant="contained" startIcon={<Plus size={15} />} onClick={() => setModalOpen(true)}>
+          <Button variant="contained" startIcon={<Plus size={15} />} onClick={() => setAdding(true)}>
             Add Team Member
           </Button>
         )}
@@ -159,6 +95,7 @@ export default function UsersPage() {
                   <TableCell>Assigned</TableCell>
                   <TableCell>Status</TableCell>
                   {isAdmin && <TableCell align="right">Active</TableCell>}
+                  {isAdmin && <TableCell align="right">Actions</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -224,6 +161,28 @@ export default function UsersPage() {
                         />
                       </TableCell>
                     )}
+                    {isAdmin && (
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                        <Tooltip title="Edit" arrow>
+                          <IconButton size="small" aria-label={`Edit ${u.name}`} onClick={() => setEditing(u)}>
+                            <Pencil size={15} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title={u.id === me?.id ? "You can't delete your own account" : "Delete"} arrow>
+                          <span>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              aria-label={`Delete ${u.name}`}
+                              disabled={u.id === me?.id}
+                              onClick={() => setDeleting(u)}
+                            >
+                              <Trash2 size={15} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -273,41 +232,11 @@ export default function UsersPage() {
         </TableContainer>
       </Card>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Team Member">
-        <Box component="form" onSubmit={handleCreateUser} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5 }}>
-            <TextField label="Full Name" required size="small" value={name} onChange={(e) => setName(e.target.value)} />
-            <TextField select label="Role" required size="small" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
-              <MenuItem value="ADMIN">Admin</MenuItem>
-              <MenuItem value="MANAGER">Manager</MenuItem>
-              <MenuItem value="MEMBER">Member</MenuItem>
-              <MenuItem value="VIEWER">Viewer</MenuItem>
-            </TextField>
-          </Box>
-          <TextField label="Work Email" type="email" required size="small" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5 }}>
-            <TextField label="Title" size="small" value={title} onChange={(e) => setTitle(e.target.value)} />
-            <TextField label="Department" size="small" value={department} onChange={(e) => setDepartment(e.target.value)} />
-          </Box>
-          <TextField
-            label="Temporary Password"
-            type="password"
-            required
-            size="small"
-            slotProps={{ htmlInput: { minLength: 6 } }}
-            placeholder="Minimum 6 characters"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <Divider />
-          <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
-            <Button variant="outlined" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={creating} startIcon={creating ? <CircularProgress size={14} color="inherit" /> : null}>
-              Create Member
-            </Button>
-          </Box>
-        </Box>
-      </Modal>
+      {adding && <UserFormModal onClose={() => setAdding(false)} />}
+      {editing && (
+        <UserFormModal user={editing} isSelf={editing.id === me?.id} onClose={() => setEditing(null)} />
+      )}
+      {deleting && <DeleteUserDialog user={deleting} onClose={() => setDeleting(null)} />}
     </Box>
   );
 }

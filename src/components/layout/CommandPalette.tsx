@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Box,
@@ -16,39 +16,22 @@ import {
   Typography,
 } from "@mui/material";
 import { BarChart3, FolderKanban, Plus, Search, Users, X } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useGetTicketsQuery } from "@/api/services/tickets-api";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useAppActions, useAppSelector, useCurrentUser } from "@/store/hooks";
 import { BlockedBadge, StatusPill, TypeIcon } from "@/components/ui/Badges";
-import type { TicketCardDTO } from "@/types";
 
 export function CommandPalette() {
-  const { commandOpen, setCommandOpen, openTicket, openCreateTicket, user } = useApp();
+  const commandOpen = useAppSelector((s) => s.ui.commandOpen);
+  const { setCommandOpen, openTicket, openCreateTicket } = useAppActions();
+  const { user } = useCurrentUser();
   const [query, setQuery] = useState("");
-  const [tickets, setTickets] = useState<TicketCardDTO[]>([]);
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  useEffect(() => {
-    if (!commandOpen) {
-      setQuery("");
-      return;
-    }
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const url = query.trim()
-          ? `/api/tickets?q=${encodeURIComponent(query.trim())}&limit=12&includeSubtasks=true`
-          : `/api/tickets?limit=8`;
-        const res = await fetch(url);
-        if (res.ok) {
-          const data = await res.json();
-          setTickets(data.tickets || []);
-        }
-      } finally {
-        setLoading(false);
-      }
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [commandOpen, query]);
+  const search = useDebouncedValue(query.trim(), 150);
+  const { data: tickets = [], isFetching: loading } = useGetTicketsQuery(
+    search ? { q: search, limit: 12, includeSubtasks: true } : { limit: 8 }
+  );
 
   return (
     <Dialog

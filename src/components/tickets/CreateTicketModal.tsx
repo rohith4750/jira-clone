@@ -14,13 +14,21 @@ import { Modal } from "@/components/ui/Modal";
 import { PyDatePicker } from "@/components/ui/PyDatePicker";
 import { PriorityIcon, TypeIcon } from "@/components/ui/Badges";
 import { MultiAssigneeSelect } from "@/components/tickets/MultiAssigneeSelect";
-import { useApp } from "@/components/providers/AppProvider";
+import { LabelSelect } from "@/components/tickets/LabelSelect";
+import { skipToken } from "@reduxjs/toolkit/query";
+import { useGetProjectQuery, useGetReleasesQuery, useGetSprintsQuery } from "@/api/services/projects-api";
+import { useCreateTicketMutation, useGetTicketsQuery } from "@/api/services/tickets-api";
+import { useGetUsersQuery } from "@/api/services/workspace-api";
+import { useAppActions, useAppSelector } from "@/store/hooks";
+import { useBusy } from "@/hooks/useBusy";
 import { STORY_POINT_OPTIONS } from "@/lib/constants";
-import type { ProjectSummaryDTO, ReleaseDTO, SafeUser, SprintDTO, TicketCardDTO } from "@/types";
+import type { ProjectSummaryDTO } from "@/types";
 import type { TicketPriority, TicketType } from "@prisma/client";
 
 export function CreateTicketModal({ projects }: { projects: ProjectSummaryDTO[] }) {
-  const { createModalOpen, closeCreateTicket, createModalDefaults, toast, triggerTicketRefresh } = useApp();
+  const createModalDefaults = useAppSelector((s) => s.ui.createTicket);
+  const createModalOpen = createModalDefaults !== null;
+  const { closeCreateTicket, toast } = useAppActions();
   const [projectId, setProjectId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -31,21 +39,32 @@ export function CreateTicketModal({ projects }: { projects: ProjectSummaryDTO[] 
   const [epicId, setEpicId] = useState("");
   const [releaseId, setReleaseId] = useState("");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [labelIds, setLabelIds] = useState<string[]>([]);
   const [storyPoints, setStoryPoints] = useState<string>("");
   const [dueDate, setDueDate] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const { submit, isBusy } = useBusy();
+  const submitting = isBusy("create");
 
-  const [users, setUsers] = useState<SafeUser[]>([]);
-  const [sprints, setSprints] = useState<SprintDTO[]>([]);
-  const [releases, setReleases] = useState<ReleaseDTO[]>([]);
-  const [epics, setEpics] = useState<TicketCardDTO[]>([]);
+  // An epic spans sprints and can't sit inside another epic
+  const isEpic = type === "EPIC";
 
   const selectedProject = projects.find((p) => p.id === projectId) || projects[0];
+  const projectKey = selectedProject?.key ?? skipToken;
+
+  const { data: users = [], isLoading: usersLoading } = useGetUsersQuery();
+  const { currentData: project, isFetching: projectFetching } = useGetProjectQuery(
+    createModalOpen ? projectKey : skipToken
+  );
+  const { currentData: sprints = [] } = useGetSprintsQuery(projectKey);
+  const { currentData: releases = [] } = useGetReleasesQuery(projectKey);
+  const { currentData: epics = [] } = useGetTicketsQuery(
+    selectedProject ? { projectKey: selectedProject.key, type: "EPIC" } : skipToken
+  );
+  const [createTicket] = useCreateTicketMutation();
 
   useEffect(() => {
-    if (!createModalOpen) return;
-    const defaultProjId = createModalDefaults.projectId || projects[0]?.id || "";
-    setProjectId(defaultProjId);
+    if (!createModalDefaults) return;
+    setProjectId(createModalDefaults.projectId || "");
     setType((createModalDefaults.type as TicketType) || "STORY");
     setStatusId(createModalDefaults.statusId || "");
     setSprintId(createModalDefaults.sprintId || "");
@@ -54,65 +73,33 @@ export function CreateTicketModal({ projects }: { projects: ProjectSummaryDTO[] 
     setDescription("");
     setPriority("MEDIUM");
     setAssigneeIds([]);
+    setLabelIds([]);
     setReleaseId("");
     setStoryPoints("");
     setDueDate("");
-
-    fetch("/api/users")
-      .then((r) => (r.ok ? r.json() : { users: [] }))
-      .then((d) => setUsers(d.users || []))
-      .catch(() => {});
-  }, [createModalOpen, createModalDefaults, projects]);
-
-  useEffect(() => {
-    if (!createModalOpen || !selectedProject) return;
-    Promise.all([
-      fetch(`/api/projects/${selectedProject.key}/sprints`).then((r) => r.json()),
-      fetch(`/api/projects/${selectedProject.key}/releases`).then((r) => r.json()),
-      fetch(`/api/tickets?projectKey=${selectedProject.key}&type=EPIC`).then((r) => r.json()),
-    ])
-      .then(([sp, rel, ep]) => {
-        setSprints(sp.sprints || []);
-        setReleases(rel.releases || []);
-        setEpics(ep.tickets || []);
-      })
-      .catch(() => {});
-  }, [createModalOpen, selectedProject]);
+  }, [createModalDefaults]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedProject || !title.trim()) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/tickets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId: selectedProject.id,
-          title: title.trim(),
-          description,
-          type,
-          priority,
-          statusId: statusId || selectedProject.statuses[0]?.id,
-          sprintId: sprintId || null,
-          epicId: epicId || null,
-          releaseId: releaseId || null,
-          assigneeIds,
-          storyPoints: storyPoints ? Number(storyPoints) : null,
-          dueDate: dueDate || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast(data.error || "Failed to create ticket", "error");
-        return;
-      }
-      toast(`Created ${data.ticket.key}`, "success");
-      triggerTicketRefresh();
-      closeCreateTicket();
-    } finally {
-      setSubmitting(false);
-    }
+    const { data: ticket } = await createTicket({
+      projectId: selectedProject.id,
+      title: title.trim(),
+      description,
+      type,
+      priority,
+      statusId: statusId || selectedProject.statuses[0]?.id,
+      sprintId: isEpic ? null : sprintId || null,
+      epicId: isEpic ? null : epicId || null,
+      releaseId: releaseId || null,
+      assigneeIds,
+      labelIds,
+      storyPoints: storyPoints ? Number(storyPoints) : null,
+      dueDate: dueDate || null,
+    });
+    if (!ticket) return;
+    toast(`Created ${ticket.key}`);
+    closeCreateTicket();
   }
 
   return (
@@ -120,10 +107,10 @@ export function CreateTicketModal({ projects }: { projects: ProjectSummaryDTO[] 
       open={createModalOpen}
       onClose={closeCreateTicket}
       title="Create Ticket"
-      description="Add an Epic, Story, Task, Bug, or Subtask to your Pycube project."
+      description="Add an Epic, Story, Task, or Bug. Subtasks are added from inside a ticket."
       size="lg"
     >
-      <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+      <Box component="form" onSubmit={submit("create", handleSubmit)} sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
         {/* Project & Issue Type */}
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
           <TextField
@@ -139,6 +126,7 @@ export function CreateTicketModal({ projects }: { projects: ProjectSummaryDTO[] 
               setSprintId("");
               setEpicId("");
               setReleaseId("");
+              setLabelIds([]);
             }}
           >
             {projects.map((p) => (
@@ -245,57 +233,69 @@ export function CreateTicketModal({ projects }: { projects: ProjectSummaryDTO[] 
             value={assigneeIds}
             onChange={setAssigneeIds}
             label="Assignees"
+            loading={usersLoading}
           />
 
-          <TextField
-            select
-            label="Sprint"
-            fullWidth
-            size="small"
-            value={sprintId}
-            onChange={(e) => setSprintId(e.target.value)}
-            slotProps={{
-              inputLabel: { shrink: true },
-              select: { displayEmpty: true, notched: true },
-            }}
-          >
-            <MenuItem value="">Backlog</MenuItem>
-            {sprints
-              .filter((s) => s.status !== "COMPLETED")
-              .map((s) => (
-                <MenuItem key={s.id} value={s.id}>
-                  <span>{s.name}</span>
-                  <Typography component="span" sx={{ ml: "auto", fontSize: "0.66rem", color: "text.secondary" }}>
-                    {s.status}
+          <LabelSelect
+            labels={project?.labels ?? []}
+            value={labelIds}
+            onChange={setLabelIds}
+            loading={projectFetching && !project}
+          />
+
+          {!isEpic && (
+            <TextField
+              select
+              label="Sprint"
+              fullWidth
+              size="small"
+              value={sprintId}
+              onChange={(e) => setSprintId(e.target.value)}
+              slotProps={{
+                inputLabel: { shrink: true },
+                select: { displayEmpty: true, notched: true },
+              }}
+            >
+              <MenuItem value="">Backlog</MenuItem>
+              {sprints
+                .filter((s) => s.status !== "COMPLETED")
+                .map((s) => (
+                  <MenuItem key={s.id} value={s.id}>
+                    <span>{s.name}</span>
+                    <Typography component="span" sx={{ ml: "auto", fontSize: "0.66rem", color: "text.secondary" }}>
+                      {s.status}
+                    </Typography>
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
+
+          {!isEpic && (
+            <TextField
+              select
+              label="Epic"
+              fullWidth
+              size="small"
+              value={epicId}
+              onChange={(e) => setEpicId(e.target.value)}
+              slotProps={{
+                inputLabel: { shrink: true },
+                select: { displayEmpty: true, notched: true },
+              }}
+            >
+              <MenuItem value="">
+                <span className="text-ink-muted">No Epic</span>
+              </MenuItem>
+              {epics.map((ep) => (
+                <MenuItem key={ep.id} value={ep.id}>
+                  <Typography component="span" sx={{ fontFamily: "var(--font-mono)", fontSize: "0.72rem", color: "text.secondary" }}>
+                    {ep.key}
                   </Typography>
+                  <span className="truncate">{ep.title}</span>
                 </MenuItem>
               ))}
-          </TextField>
-
-          <TextField
-            select
-            label="Epic"
-            fullWidth
-            size="small"
-            value={epicId}
-            onChange={(e) => setEpicId(e.target.value)}
-            slotProps={{
-              inputLabel: { shrink: true },
-              select: { displayEmpty: true, notched: true },
-            }}
-          >
-            <MenuItem value="">
-              <span className="text-ink-muted">No Epic</span>
-            </MenuItem>
-            {epics.map((ep) => (
-              <MenuItem key={ep.id} value={ep.id}>
-                <Typography component="span" sx={{ fontFamily: "var(--font-mono)", fontSize: "0.72rem", color: "text.secondary" }}>
-                  {ep.key}
-                </Typography>
-                <span className="truncate">{ep.title}</span>
-              </MenuItem>
-            ))}
-          </TextField>
+            </TextField>
+          )}
 
           <TextField
             select
@@ -361,7 +361,7 @@ export function CreateTicketModal({ projects }: { projects: ProjectSummaryDTO[] 
             disabled={submitting || !title.trim()}
             startIcon={submitting ? <CircularProgress size={14} color="inherit" /> : null}
           >
-            Create Ticket
+            {submitting ? "Creating…" : "Create Ticket"}
           </Button>
         </Box>
       </Box>

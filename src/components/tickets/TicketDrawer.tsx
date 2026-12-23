@@ -2,11 +2,12 @@
 
 import React, { useState } from "react";
 import { Drawer } from "@mui/material";
-import { useApp } from "@/components/providers/AppProvider";
+import { useAppActions, useAppSelector } from "@/store/hooks";
 import { TicketDetailPanel } from "@/components/tickets/TicketDetailPanel";
 
 export function TicketDrawer() {
-  const { activeTicketKey, closeTicket } = useApp();
+  const activeTicketKey = useAppSelector((s) => s.ui.activeTicketKey);
+  const { closeTicket } = useAppActions();
   const [maximized, setMaximized] = useState(false);
 
   function handleClose() {
@@ -36,6 +37,7 @@ export function TicketDrawer() {
     >
       {activeTicketKey && (
         <TicketDetailPanel
+          key={activeTicketKey}
           ticketKey={activeTicketKey}
           mode="drawer"
           onClose={handleClose}

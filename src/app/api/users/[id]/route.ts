@@ -26,6 +26,16 @@ export async function PATCH(
   if (id === auth.session.userId && parsed.data.isActive === false) {
     return NextResponse.json({ error: "You cannot deactivate your own account" }, { status: 400 });
   }
+  if (id === auth.session.userId && parsed.data.role && parsed.data.role !== existing.role) {
+    return NextResponse.json({ error: "You cannot change your own role" }, { status: 400 });
+  }
+
+  if (parsed.data.email && parsed.data.email !== existing.email) {
+    const taken = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+    if (taken) {
+      return NextResponse.json({ error: "User with this email already exists" }, { status: 409 });
+    }
+  }
 
   const user = await prisma.user.update({
     where: { id },
@@ -36,6 +46,10 @@ export async function PATCH(
   return NextResponse.json({ user });
 }
 
+/**
+ * Deletes a user permanently, but only one with no history. Tickets, comments
+ * and logs must keep their author, so anyone else can only be deactivated.
+ */
 export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -48,10 +62,49 @@ export async function DELETE(
     return NextResponse.json({ error: "Cannot delete your own account" }, { status: 400 });
   }
 
-  await prisma.user.update({
+  const user = await prisma.user.findUnique({
     where: { id },
-    data: { isActive: false },
+    select: {
+      name: true,
+      _count: {
+        select: {
+          ledProjects: true,
+          reportedTickets: true,
+          comments: true,
+          attachments: true,
+          createdLinks: true,
+          activityLogs: true,
+        },
+      },
+    },
   });
+  if (!user) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
+  }
+
+  const [{ workLogs }] = await prisma.$queryRaw<[{ workLogs: number }]>`
+    SELECT COUNT(*)::int AS "workLogs" FROM "WorkLog" WHERE "userId" = ${id}`;
+  const { ledProjects, reportedTickets, comments, attachments, createdLinks, activityLogs } = user._count;
+  const history = [
+    [ledProjects, "project led", "projects led"],
+    [reportedTickets, "ticket reported", "tickets reported"],
+    [comments, "comment", "comments"],
+    [attachments, "attachment", "attachments"],
+    [workLogs, "time log", "time logs"],
+    [createdLinks, "ticket link", "ticket links"],
+    [activityLogs, "history entry", "history entries"],
+  ] as const;
+  const found = history.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  if (found.length > 0) {
+    return NextResponse.json(
+      {
+        error: `${user.name} can't be deleted because their work is part of the record: ${found.join(", ")}. Deactivate the account to block sign-in and keep that history.`,
+      },
+      { status: 409 }
+    );
+  }
+
+  await prisma.user.delete({ where: { id } });
 
   return NextResponse.json({ ok: true });
 }

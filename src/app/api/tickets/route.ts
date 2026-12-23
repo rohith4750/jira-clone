@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { Prisma, TicketPriority, TicketType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireApiAuth } from "@/lib/auth";
 import { createTicketSchema } from "@/lib/validations";
+import { resolveLabelIds } from "@/lib/ticket-labels";
 import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/lib/ticket-queries";
+import { resolvePlacement } from "@/lib/ticket-hierarchy";
 import {
   captureSprintSnapshot,
   createNotification,
@@ -120,6 +122,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
+  const { placement, error: placementError } = await resolvePlacement({
+    projectId: project.id,
+    change: { type: data.type, sprintId: data.sprintId, epicId: data.epicId, parentId: data.parentId },
+  });
+  if (!placement) {
+    return NextResponse.json({ error: placementError }, { status: 400 });
+  }
+
+  const labelIds = await resolveLabelIds(project.id, data.labelIds ?? []);
+  if (!labelIds) {
+    return NextResponse.json({ error: "One of these labels doesn't belong to this project." }, { status: 400 });
+  }
+
   const statusId =
     data.statusId ||
     project.statuses.find((s) => s.isDefault)?.id ||
@@ -165,12 +180,9 @@ export async function POST(req: NextRequest) {
         projectId: project.id,
         title: data.title.trim(),
         description: data.description,
-        type: data.type,
+        ...placement,
         priority: data.priority,
         statusId,
-        sprintId: data.sprintId ?? null,
-        epicId: data.epicId ?? null,
-        parentId: data.parentId ?? null,
         releaseId: data.releaseId ?? null,
         assigneeId: primaryAssigneeId,
         reporterId: auth.session.userId,
@@ -185,10 +197,10 @@ export async function POST(req: NextRequest) {
               },
             }
           : {}),
-        ...(data.labelIds && data.labelIds.length > 0
+        ...(labelIds.length > 0
           ? {
               labels: {
-                create: data.labelIds.map((labelId) => ({ labelId })),
+                create: labelIds.map((labelId) => ({ labelId })),
               },
             }
           : {}),
@@ -219,12 +231,15 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  await dispatchSlackEvent({
-    projectId: project.id,
-    event: "TICKET_CREATED",
-    ticketId: created.id,
-    message: `🆕 *${created.key}* (${created.type} · ${created.priority}) created by ${auth.session.name}: ${created.title}`,
-  });
+  // Sent after the response, so creating a ticket doesn't wait on Slack
+  after(() =>
+    dispatchSlackEvent({
+      projectId: project.id,
+      event: "TICKET_CREATED",
+      ticketId: created.id,
+      message: `🆕 *${created.key}* (${created.type} · ${created.priority}) created by ${auth.session.name}: ${created.title}`,
+    })
+  );
 
   await runAutomations({
     projectId: project.id,

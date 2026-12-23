@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import {
   Alert,
@@ -25,7 +25,8 @@ import {
   Rocket,
   Sparkles,
 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useGetDashboardQuery } from "@/api/services/workspace-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import {
   Avatar,
   BlockedBadge,
@@ -35,74 +36,11 @@ import {
   TypeIcon,
 } from "@/components/ui/Badges";
 import { formatRelativeTime, formatShortDate } from "@/lib/utils";
-import type { SafeUser, TicketCardDTO } from "@/types";
-
-interface DashboardData {
-  stats: {
-    totalProjects: number;
-    openTickets: number;
-    myOpenTickets: number;
-    blockedTickets: number;
-    doneTickets: number;
-    unreadNotifications: number;
-  };
-  myTickets: TicketCardDTO[];
-  blockedTickets: TicketCardDTO[];
-  projects: Array<{
-    id: string;
-    key: string;
-    name: string;
-    description: string;
-    color: string;
-    lead: SafeUser;
-    activeSprintName: string | null;
-    totalTickets: number;
-    doneTickets: number;
-    blockedTickets: number;
-    progressPct: number;
-  }>;
-  activeSprints: Array<{
-    id: string;
-    name: string;
-    goal: string;
-    endDate: string | null;
-    project: { id: string; key: string; name: string; color: string };
-    totalTickets: number;
-    doneTickets: number;
-    totalPoints: number;
-    completedPoints: number;
-    progressPct: number;
-  }>;
-  recentActivity: Array<{
-    id: string;
-    action: string;
-    field: string | null;
-    oldValue: string | null;
-    newValue: string | null;
-    createdAt: string;
-    actor: SafeUser;
-    ticket: { id: string; key: string; title: string } | null;
-    project: { key: string; name: string; color: string };
-  }>;
-}
 
 export default function DashboardPage() {
-  const { user, openTicket, openCreateTicket, ticketRefreshToken } = useApp();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const loadDashboard = useCallback(async () => {
-    try {
-      const res = await fetch("/api/dashboard", { cache: "no-store" });
-      if (res.ok) setData(await res.json());
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard, ticketRefreshToken]);
+  const { user } = useCurrentUser();
+  const { openTicket, openCreateTicket } = useAppActions();
+  const { data, isLoading: loading } = useGetDashboardQuery();
 
   if (loading) {
     return (
