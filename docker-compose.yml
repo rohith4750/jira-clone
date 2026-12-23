@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pyticket-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pyticket
+      POSTGRES_PASSWORD: pyticket_dev_password
+      POSTGRES_DB: pyticket
+    ports:
+      - "5432:5432"
+    volumes:
+      - pyticket_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pyticket -d pyticket"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pyticket_pgdata:

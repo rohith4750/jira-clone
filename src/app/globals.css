@@ -1,0 +1,177 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════════════
+   Pycube Design System Tokens (aligned with ds-hf-web-app)
+   Brand: Clinical Blue (#1a6fbe) + Teal Accent (#0e9cb0)
+   Ink: Deep Clinical Navy (#0a2540) · Neutrals: Cool Slate
+   ═══════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Brand & Accent */
+  --brand-primary: #1a6fbe;
+  --brand-primary-strong: #0e5aa0;
+  --brand-primary-tint: #eaf3fb;
+  --brand-accent: #0e9cb0;
+  --brand-accent-tint: #e5f8fa;
+  --brand-ink: #0a2540;
+  --gradient-hero-highlight: #13385c;
+
+  /* Light Surfaces (Cool Slate — never warm grey) */
+  --surface: #f6f8fb;
+  --surface-elevated: #ffffff;
+  --surface-muted: #eef2f7;
+  --surface-subtle: #e9eff6;
+  --surface-sidebar: #0a2540;
+
+  /* Borders */
+  --border: #e1e7ef;
+  --border-strong: #cbd4e0;
+  --border-focus: #3d8ad1;
+
+  /* Ink */
+  --ink: #0a2540;
+  --ink-secondary: #344050;
+  --ink-muted: #66758c;
+
+  /* Toggle Chrome */
+  --toggle-bg: #e1e7ef;
+  --toggle-thumb: #ffffff;
+  --icon-sun: #e0a106;
+  --icon-moon: #66758c;
+
+  color-scheme: light;
+}
+
+.dark {
+  /* Dark Surfaces drawn from Pycube Navy & Slate ramps */
+  --brand-primary: #6face0;
+  --brand-primary-strong: #a5cbec;
+  --brand-primary-tint: #143456;
+  --brand-accent: #54cedc;
+  --brand-ink: #0e1726;
+
+  --surface: #0e1726;
+  --surface-elevated: #0e2a47;
+  --surface-muted: #143456;
+  --surface-subtle: #112b46;
+  --surface-sidebar: #0a1929;
+
+  --border: #143456;
+  --border-strong: #344050;
+  --border-focus: #6face0;
+
+  --ink: #f6f8fb;
+  --ink-secondary: #e1e7ef;
+  --ink-muted: #97a4b6;
+
+  --toggle-bg: #143456;
+  --toggle-thumb: #0a2540;
+  --icon-sun: #66758c;
+  --icon-moon: #6face0;
+
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: var(--surface);
+    color: var(--ink);
+    letter-spacing: 0.01em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.005em;
+  }
+
+  ::selection {
+    background: #cfe3f6;
+    color: #0a2540;
+  }
+}
+
+@layer components {
+  /* Unified Control Spec: 36px height, 6px radius across ALL buttons & inputs */
+  .btn-primary {
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#1a6fbe] px-3.5 py-0 text-[13px] font-semibold leading-none text-white shadow-sm transition hover:bg-[#0e5aa0] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/30 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#6face0] dark:text-[#0a2540] dark:hover:bg-[#a5cbec];
+  }
+  .btn-secondary {
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] border border-border-strong bg-surface-elevated px-3.5 py-0 text-[13px] font-medium leading-none text-ink transition hover:bg-surface-muted active:scale-[0.99] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/25 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-2.5 py-0 text-[13px] font-medium leading-none text-ink-secondary transition hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-danger {
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#d64545] px-3.5 py-0 text-[13px] font-semibold leading-none text-white shadow-sm transition hover:bg-[#b83434] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Input Spec: exact 36px height, 6px radius (textareas auto-size) */
+  .input-field {
+    @apply h-[36px] w-full rounded-[6px] border border-border-strong bg-surface-elevated px-2.5 py-0 text-[13px] text-ink placeholder:text-[#97a4b6] transition-colors focus:border-[var(--border-focus)] focus:outline-none disabled:opacity-60;
+  }
+  textarea.input-field {
+    @apply h-auto py-2 leading-relaxed;
+  }
+
+  /* Pycube DS Card Spec: 10px radius, crisp border, navy-tinted shadow */
+  .card {
+    @apply rounded-[10px] border border-border bg-surface-elevated shadow-card;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-4;
+  }
+
+  .kbd {
+    @apply inline-flex h-5 min-w-[20px] items-center justify-center rounded border border-border bg-surface-muted px-1.5 font-mono text-[10px] font-medium text-ink-muted;
+  }
+
+  /* Pycube DS Auth Brand Hero Gradient */
+  .pycube-hero-gradient {
+    background: radial-gradient(
+      130% 90% at 30% 10%,
+      #13385c 0%,
+      #0a2540 65%
+    );
+  }
+}
+
+/* Custom sleek scrollbars (DS thin 4-6px styling) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(102, 117, 140, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(102, 117, 140, 0.5);
+}
+
+/* Subtle navy-tinted dot grid on Kanban board canvas */
+.board-canvas {
+  background-image: radial-gradient(circle, rgba(10, 37, 64, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.dark .board-canvas {
+  background-image: radial-gradient(circle, rgba(111, 172, 224, 0.09) 1px, transparent 1px);
+}

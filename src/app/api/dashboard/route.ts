@@ -1,0 +1,110 @@
+import { NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
+import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/lib/ticket-queries";
+
+export async function GET() {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
+
+  const [projects, allTicketsRaw, activeSprints, recentActivity, unreadNotifications] =
+    await Promise.all([
+      prisma.project.findMany({
+        include: {
+          lead: { select: SAFE_USER_SELECT },
+          statuses: { orderBy: { order: "asc" } },
+          sprints: { where: { status: "ACTIVE" }, take: 1 },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.ticket.findMany({
+        where: { type: { not: "SUBTASK" } },
+        include: TICKET_CARD_INCLUDE,
+        orderBy: [{ updatedAt: "desc" }],
+      }),
+      prisma.sprint.findMany({
+        where: { status: "ACTIVE" },
+        include: {
+          project: { select: { id: true, key: true, name: true, color: true } },
+          tickets: {
+            where: { type: { not: "SUBTASK" } },
+            select: { storyPoints: true, status: { select: { category: true } } },
+          },
+        },
+      }),
+      prisma.activityLog.findMany({
+        include: {
+          actor: { select: SAFE_USER_SELECT },
+          ticket: { select: { id: true, key: true, title: true } },
+          project: { select: { key: true, name: true, color: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 12,
+      }),
+      prisma.notification.count({
+        where: { userId: auth.session.userId, isRead: false },
+      }),
+    ]);
+
+  const allTickets = allTicketsRaw.map(serializeTicketCard);
+  const myTickets = allTickets.filter(
+    (t) =>
+      t.status.category !== "DONE" &&
+      (t.assigneeId === auth.session.userId ||
+        t.assignees?.some((a) => a.user.id === auth.session.userId))
+  );
+  const blockedTickets = allTickets.filter(
+    (t) => t.isBlocked && t.status.category !== "DONE"
+  );
+  const openTickets = allTickets.filter((t) => t.status.category !== "DONE");
+  const doneTickets = allTickets.filter((t) => t.status.category === "DONE");
+
+  return NextResponse.json({
+    stats: {
+      totalProjects: projects.length,
+      openTickets: openTickets.length,
+      myOpenTickets: myTickets.length,
+      blockedTickets: blockedTickets.length,
+      doneTickets: doneTickets.length,
+      unreadNotifications,
+    },
+    myTickets: myTickets.slice(0, 8),
+    blockedTickets: blockedTickets.slice(0, 6),
+    projects: projects.map((p) => {
+      const pTickets = allTickets.filter((t) => t.projectId === p.id);
+      const pDone = pTickets.filter((t) => t.status.category === "DONE").length;
+      return {
+        id: p.id,
+        key: p.key,
+        name: p.name,
+        description: p.description,
+        color: p.color,
+        lead: p.lead,
+        activeSprintName: p.sprints[0]?.name ?? null,
+        totalTickets: pTickets.length,
+        doneTickets: pDone,
+        blockedTickets: pTickets.filter((t) => t.isBlocked && t.status.category !== "DONE").length,
+        progressPct: pTickets.length > 0 ? Math.round((pDone / pTickets.length) * 100) : 0,
+      };
+    }),
+    activeSprints: activeSprints.map((s) => {
+      const totalPoints = s.tickets.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0);
+      const completedPoints = s.tickets
+        .filter((t) => t.status.category === "DONE")
+        .reduce((sum, t) => sum + (t.storyPoints ?? 0), 0);
+      return {
+        id: s.id,
+        name: s.name,
+        goal: s.goal,
+        endDate: s.endDate ? s.endDate.toISOString() : null,
+        project: s.project,
+        totalTickets: s.tickets.length,
+        doneTickets: s.tickets.filter((t) => t.status.category === "DONE").length,
+        totalPoints,
+        completedPoints,
+        progressPct: totalPoints > 0 ? Math.round((completedPoints / totalPoints) * 100) : 0,
+      };
+    }),
+    recentActivity,
+  });
+}
