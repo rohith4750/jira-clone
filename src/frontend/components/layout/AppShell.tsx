@@ -63,6 +63,7 @@ import { useGetProjectsQuery } from "@/frontend/api/services/projects-api";
 import { useAppActions, useAppDispatch, useAppSelector, useCanCreateTickets, useCurrentUser } from "@/frontend/store/hooks";
 import { uiActions } from "@/frontend/store/ui-slice";
 import { AppSwitcher } from "@/frontend/components/layout/AppSwitcher";
+import { BackButton } from "@/frontend/components/layout/BackButton";
 import { LoadErrorBanner } from "@/frontend/components/ui/LoadError";
 import { AppLogo } from "@/frontend/components/ui/Logo";
 import { Avatar } from "@/frontend/components/ui/Badges";
@@ -731,13 +732,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <AppSwitcher current={app} projectKey={activeProject?.key ?? null} />
 
+              <BackButton />
+
               {activeProject ? (
-                <Breadcrumbs aria-label="breadcrumb" sx={{ fontSize: "0.82rem" }}>
+                <Breadcrumbs
+                  aria-label="breadcrumb"
+                  // Long names are cut short. A phone has no room, and project pages show the name below this bar.
+                  sx={{
+                    display: { xs: "none", sm: "block" },
+                    minWidth: 0,
+                    fontSize: "0.82rem",
+                    "& ol": { flexWrap: "nowrap" },
+                    "& li:last-of-type": { minWidth: 0 },
+                  }}
+                >
                   <Link href={app === "PyTicket" ? "/projects" : mainNav[0].href} className="text-ink-muted hover:text-ink hidden sm:inline">
                     {app === "PyTicket" ? "Projects" : app}
                   </Link>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                    <Box sx={{ width: 9, height: 9, borderRadius: "2px", bgcolor: activeProject.color }} />
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
+                    <Box sx={{ width: 9, height: 9, flexShrink: 0, borderRadius: "2px", bgcolor: activeProject.color }} />
                     <Typography noWrap sx={{ fontWeight: 700, fontSize: "0.82rem", color: "text.primary" }}>
                       {activeProject.name}
                     </Typography>
@@ -758,7 +771,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Box>
                 </Breadcrumbs>
               ) : (
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+                <Box sx={{ display: { xs: "none", sm: "flex" }, alignItems: "center", gap: 1.25 }}>
                   <Typography sx={{ fontWeight: 700, fontSize: "0.84rem", color: "text.primary" }}>
                     PySuite
                   </Typography>
