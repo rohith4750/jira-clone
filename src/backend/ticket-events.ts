@@ -118,65 +118,6 @@ export async function notifyFollowers(params: {
   }
 }
 
-export async function dispatchSlackEvent(params: {
-  projectId: string;
-  event: string;
-  ticketId?: string | null;
-  message: string;
-  force?: boolean;
-}) {
-  const project = await prisma.project.findUnique({
-    where: { id: params.projectId },
-    select: {
-      id: true,
-      slackEnabled: true,
-      slackChannel: true,
-      slackWebhookUrl: true,
-      slackEvents: true,
-    },
-  });
-
-  if (!project) return null;
-
-  let subscribedEvents: string[] = [];
-  try {
-    subscribedEvents = JSON.parse(project.slackEvents || "[]");
-  } catch {
-    subscribedEvents = [];
-  }
-
-  if (!params.force && (!project.slackEnabled || !subscribedEvents.includes(params.event))) {
-    return null;
-  }
-
-  let status = "LOGGED";
-  if (project.slackWebhookUrl && project.slackWebhookUrl.startsWith("https://")) {
-    try {
-      const res = await fetch(project.slackWebhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: params.message,
-          channel: project.slackChannel || "#pyticket-updates",
-        }),
-      });
-      status = res.ok ? "SENT" : `FAILED_${res.status}`;
-    } catch {
-      status = "FAILED_NETWORK";
-    }
-  }
-
-  return prisma.slackLog.create({
-    data: {
-      projectId: project.id,
-      ticketId: params.ticketId ?? null,
-      channel: project.slackChannel || "#pyticket-updates",
-      message: params.message,
-      status,
-    },
-  });
-}
-
 export async function captureSprintSnapshot(sprintId: string | null | undefined) {
   if (!sprintId) return;
   const sprint = await prisma.sprint.findUnique({
@@ -296,16 +237,6 @@ export async function runAutomations(params: {
           });
           break;
 
-        case "POST_SLACK":
-          await dispatchSlackEvent({
-            projectId: params.projectId,
-            event: "AUTOMATION",
-            ticketId: params.ticketId,
-            message: `[Automation: ${rule.name}] ${params.ticketKey}: ${rule.actionValue}`,
-            force: true,
-          });
-          break;
-
         case "MOVE_PARENT_TO_STATUS": {
           const ticket = await prisma.ticket.findUnique({
             where: { id: params.ticketId },
@@ -343,6 +274,10 @@ export async function runAutomations(params: {
           }
           break;
         }
+
+        default:
+          // Saved with an action that no longer exists, so it doesn't count as a run
+          continue;
       }
 
       await prisma.automationRule.update({

@@ -59,6 +59,7 @@ import {
   StatusPill,
   TypeIcon,
 } from "@/frontend/components/ui/Badges";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { useMoveComment } from "@/frontend/hooks/useMoveComment";
@@ -87,6 +88,7 @@ export function TicketDetailPanel({
 }) {
   const { user } = useCurrentUser();
   const { toast, openTicket } = useAppActions();
+  const confirm = useConfirm();
   const { run, submit, isBusy } = useBusy();
 
   const { currentData, isFetching, error: loadError } = useGetTicketQuery(ticketKey);
@@ -331,7 +333,8 @@ export function TicketDetailPanel({
   }
 
   async function handleDeleteTicket() {
-    if (!ticket || !confirm(`Permanently delete ${ticket.key}?`)) return;
+    if (!ticket) return;
+    if (!(await confirm({ title: `Delete ${ticket.key}?`, description: <>This permanently deletes <strong>{ticket.title}</strong>. It can&apos;t be undone.</>, confirmLabel: "Delete ticket", tone: "danger" }))) return;
     const { error } = await deleteTicket(ticket.key);
     if (error) return;
     toast(`Deleted ${ticket.key}`);

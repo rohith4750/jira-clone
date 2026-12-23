@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
 import { denyUnlessProjectRole, getProjectRole } from "@/backend/project-access";
-import { roleAtLeast } from "@/shared/roles";
 import { updateProjectSchema } from "@/backend/validations";
 
 export async function GET(
@@ -35,7 +34,6 @@ export async function GET(
       automationRules: { orderBy: { createdAt: "desc" } },
       intakeForms: { orderBy: { createdAt: "desc" } },
       customFields: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
-      slackLogs: { orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
 
@@ -49,16 +47,7 @@ export async function GET(
     project: {
       ...safeProject,
       myRole,
-      // Anyone with this address can post to the Slack channel
-      slackWebhookUrl: roleAtLeast(myRole, "MANAGER") ? project.slackWebhookUrl : null,
       githubWebhookSecretSet: Boolean(githubWebhookSecret),
-      slackEvents: (() => {
-        try {
-          return JSON.parse(project.slackEvents || "[]");
-        } catch {
-          return [];
-        }
-      })(),
     },
   });
 }
@@ -84,16 +73,15 @@ export async function PATCH(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  const denied = await denyUnlessProjectRole(auth.session, existing.id, "MANAGER");
+  // Managers may connect GitHub; the project's own details are for admins
+  const { name, description, color, leadId } = parsed.data;
+  const editsDetails = [name, description, color, leadId].some((value) => value !== undefined);
+  const denied = await denyUnlessProjectRole(auth.session, existing.id, editsDetails ? "ADMIN" : "MANAGER");
   if (denied) return denied;
 
-  const { slackEvents, ...rest } = parsed.data;
   const project = await prisma.project.update({
     where: { id: existing.id },
-    data: {
-      ...rest,
-      ...(slackEvents !== undefined ? { slackEvents: JSON.stringify(slackEvents) } : {}),
-    },
+    data: parsed.data,
     include: {
       lead: { select: SAFE_USER_SELECT },
       statuses: { orderBy: { order: "asc" } },
@@ -121,6 +109,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  await prisma.project.delete({ where: { id: existing.id } });
+  // Tickets go first: the database refuses to delete a status that still has tickets
+  await prisma.$transaction([
+    prisma.ticket.deleteMany({ where: { projectId: existing.id } }),
+    prisma.project.delete({ where: { id: existing.id } }),
+  ]);
   return NextResponse.json({ ok: true });
 }

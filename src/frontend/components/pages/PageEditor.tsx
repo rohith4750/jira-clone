@@ -9,6 +9,7 @@ import { FileDown, FolderInput, Printer, Trash2 } from "lucide-react";
 import { useDeletePageMutation, useGetPagesQuery, useMovePageMutation } from "@/frontend/api/services/pages-api";
 import { EditorToolbar } from "@/frontend/components/pages/EditorToolbar";
 import { WordCount } from "@/frontend/components/pages/FormatControls";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { Modal } from "@/frontend/components/ui/Modal";
 import { useBusy } from "@/frontend/hooks/useBusy";
@@ -34,6 +35,7 @@ const shownTitle = (title: string) => (title === UNTITLED ? "" : title);
 export function PageEditor({ page, projectKey, role }: { page: PageDTO; projectKey: string; role: UserRole }) {
   const router = useRouter();
   const { toast } = useAppActions();
+  const confirm = useConfirm();
   const { data: pages = [] } = useGetPagesQuery(projectKey);
   const [movePage] = useMovePageMutation();
   const [deletePage] = useDeletePageMutation();
@@ -99,7 +101,7 @@ export function PageEditor({ page, projectKey, role }: { page: PageDTO; projectK
   const handleDelete = async () => {
     const childCount = pages.filter((p) => p.parentId === page.id).length;
     const note = childCount > 0 ? " The pages under it move up a level." : "";
-    if (!confirm(`Permanently delete "${title || UNTITLED}"?${note}`)) return;
+    if (!(await confirm({ title: `Delete "${title || UNTITLED}"?`, description: `This can't be undone.${note}`, confirmLabel: "Delete page", tone: "danger" }))) return;
     const { error: failed } = await deletePage(page.id);
     if (failed) return;
     discard();

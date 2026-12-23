@@ -55,7 +55,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
       divider: isDark ? "#143456" : "#e1e7ef",
     },
     shape: {
-      borderRadius: 6,
+      borderRadius: 8,
     },
     typography: {
       fontFamily:
@@ -87,7 +87,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
         },
         styleOverrides: {
           root: {
-            borderRadius: 6,
+            borderRadius: 8,
             height: 36,
             minHeight: 36,
             paddingLeft: 14,
@@ -145,11 +145,11 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
         },
         styleOverrides: {
           root: {
-            borderRadius: 10,
+            borderRadius: 12,
             borderColor: isDark ? "#143456" : "#e1e7ef",
             boxShadow: isDark
               ? "0 1px 3px rgba(0,0,0,0.4)"
-              : "0 1px 3px rgba(10,37,64,0.08), 0 1px 2px rgba(10,37,64,0.06)",
+              : "0 1px 2px rgba(10,37,64,0.05), 0 4px 16px -4px rgba(10,37,64,0.07)",
             transition: "box-shadow 180ms ease, border-color 180ms ease",
           },
         },
@@ -157,7 +157,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
-            borderRadius: 6,
+            borderRadius: 8,
             backgroundColor: isDark ? "#0e2a47" : "#ffffff",
             fontSize: "0.8125rem",
             height: 36,
@@ -231,7 +231,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
       MuiBackdrop: {
         styleOverrides: {
           root: {
-            backgroundColor: "rgba(10, 37, 64, 0.35)",
+            backgroundColor: "rgba(10, 37, 64, 0.45)",
             backdropFilter: "none",
             "&.MuiBackdrop-invisible": {
               backgroundColor: "transparent",
@@ -251,7 +251,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
         styleOverrides: {
           root: {
             fontWeight: 600,
-            borderRadius: 6,
+            borderRadius: 8,
           },
         },
       },
@@ -305,7 +305,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
             backgroundColor: "#0a2540",
             fontSize: "0.72rem",
             fontWeight: 500,
-            borderRadius: 6,
+            borderRadius: 8,
             padding: "5px 10px",
           },
         },
@@ -333,7 +333,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
         styleOverrides: {
           paper: {
             marginTop: 6,
-            borderRadius: 6,
+            borderRadius: 8,
             border: `1px solid ${isDark ? "#143456" : "#e1e7ef"}`,
             boxShadow: isDark
               ? "0 12px 28px rgba(0, 0, 0, 0.55)"

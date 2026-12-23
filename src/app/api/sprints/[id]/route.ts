@@ -3,7 +3,7 @@ import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { denyUnlessProjectRole } from "@/backend/project-access";
 import { updateSprintSchema } from "@/backend/validations";
-import { captureSprintSnapshot, dispatchSlackEvent } from "@/backend/ticket-events";
+import { captureSprintSnapshot } from "@/backend/ticket-events";
 
 export async function PATCH(
   req: NextRequest,
@@ -16,14 +16,17 @@ export async function PATCH(
   const existing = await prisma.sprint.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: "Sprint not found" }, { status: 404 });
 
-  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MANAGER");
-  if (denied) return denied;
-
   const body = await req.json();
   const parsed = updateSprintSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid sprint update" }, { status: 400 });
   }
+
+  // Managers may start a sprint; its name, goal and dates are for admins
+  const { name, goal, startDate, endDate } = parsed.data;
+  const editsDetails = [name, goal, startDate, endDate].some((value) => value !== undefined);
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, editsDetails ? "ADMIN" : "MANAGER");
+  if (denied) return denied;
 
   // Ensure starting a sprint sets default dates if missing
   const updateData: Record<string, unknown> = {
@@ -71,11 +74,6 @@ export async function PATCH(
 
   if (starting) {
     await captureSprintSnapshot(sprint.id);
-    await dispatchSlackEvent({
-      projectId: sprint.projectId,
-      event: "STATUS_CHANGED",
-      message: `🚀 Sprint *${sprint.name}* started by ${auth.session.name}! Goal: ${sprint.goal || "Deliver sprint commitments"}`,
-    });
   }
 
   return NextResponse.json({ sprint });
@@ -92,7 +90,7 @@ export async function DELETE(
   const existing = await prisma.sprint.findUnique({ where: { id }, select: { projectId: true } });
   if (!existing) return NextResponse.json({ error: "Sprint not found" }, { status: 404 });
 
-  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MANAGER");
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "ADMIN");
   if (denied) return denied;
 
   await prisma.ticket.updateMany({ where: { sprintId: id }, data: { sprintId: null } });

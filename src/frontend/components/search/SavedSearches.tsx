@@ -7,6 +7,7 @@ import {
   useDeleteSavedSearchMutation,
   useGetSavedSearchesQuery,
 } from "@/frontend/api/services/workspace-api";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { Modal } from "@/frontend/components/ui/Modal";
 import { useAppActions } from "@/frontend/store/hooks";
@@ -26,6 +27,7 @@ export function SavedSearches({
   onApply: (filters: SearchFilters) => void;
 }) {
   const { toast } = useAppActions();
+  const confirm = useConfirm();
   const { data: searches = [] } = useGetSavedSearchesQuery();
   const [createSearch, { isLoading: saving }] = useCreateSavedSearchMutation();
   const [deleteSearch] = useDeleteSavedSearchMutation();
@@ -47,7 +49,7 @@ export function SavedSearches({
   }
 
   async function handleDelete(search: SavedSearchDTO) {
-    if (!confirm(`Delete the saved search "${search.name}"?`)) return;
+    if (!(await confirm({ title: `Delete "${search.name}"?`, description: "Only the saved search is removed. Your tickets stay.", confirmLabel: "Delete search", tone: "danger" }))) return;
     const { error } = await deleteSearch(search.id);
     if (!error) toast(`Deleted "${search.name}"`);
   }

@@ -20,14 +20,17 @@ import {
   Flag,
   GripVertical,
   Loader2,
+  Pencil,
   Play,
   Plus,
   Search,
+  Trash2,
   Zap,
 } from "lucide-react";
 import {
   useCompleteSprintMutation,
   useCreateSprintMutation,
+  useDeleteSprintMutation,
   useGetProjectQuery,
   useGetSprintsQuery,
   useUpdateSprintMutation,
@@ -50,6 +53,7 @@ import {
   StoryPointsBadge,
   TypeIcon,
 } from "@/frontend/components/ui/Badges";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { Modal } from "@/frontend/components/ui/Modal";
 import { PyDatePicker } from "@/frontend/components/ui/PyDatePicker";
 import { TYPE_META } from "@/shared/constants";
@@ -88,6 +92,7 @@ export default function BacklogPage() {
   const loading = (projectFetching && !project) || sprintsLoading || ticketsLoading;
   const [createSprint] = useCreateSprintMutation();
   const [updateSprint] = useUpdateSprintMutation();
+  const [deleteSprint] = useDeleteSprintMutation();
   const [completeSprint] = useCompleteSprintMutation();
   const [updateTicket] = useUpdateTicketMutation();
   const [rankTickets] = useRankTicketsMutation();
@@ -105,8 +110,10 @@ export default function BacklogPage() {
     search.trim() || epicFilter || labelFilter.length || typeFilter.length || assigneeFilter.length
   );
 
-  // Create Sprint modal
-  const [createSprintOpen, setCreateSprintOpen] = useState(false);
+  // Create or edit sprint modal
+  const [sprintFormOpen, setSprintFormOpen] = useState(false);
+  /** The sprint being edited, or null for a new one */
+  const [editingSprint, setEditingSprint] = useState<SprintDTO | null>(null);
   const [sprintName, setSprintName] = useState("");
   const [sprintGoal, setSprintGoal] = useState("");
   const [sprintStart, setSprintStart] = useState("");
@@ -119,8 +126,10 @@ export default function BacklogPage() {
   const [newSprintName, setNewSprintName] = useState("");
 
   const { run, submit, isBusy } = useBusy();
+  const confirm = useConfirm();
 
   const canManage = roleAtLeast(project?.myRole, "MANAGER");
+  const isAdmin = roleAtLeast(project?.myRole, "ADMIN");
   const canEdit = roleAtLeast(project?.myRole, "MEMBER");
 
   const sensors = useSensors(
@@ -177,23 +186,42 @@ export default function BacklogPage() {
     setAssigneeFilter([]);
   }
 
-  async function handleCreateSprint(e: React.FormEvent) {
+  function openSprintForm(sprint: SprintDTO | null) {
+    setEditingSprint(sprint);
+    setSprintName(sprint?.name ?? "");
+    setSprintGoal(sprint?.goal ?? "");
+    setSprintStart(sprint?.startDate?.slice(0, 10) ?? "");
+    setSprintEnd(sprint?.endDate?.slice(0, 10) ?? "");
+    setSprintFormOpen(true);
+  }
+
+  async function handleSaveSprint(e: React.FormEvent) {
     e.preventDefault();
     if (!sprintName.trim()) return;
-    const { error } = await createSprint({
-      projectKey,
-      name: sprintName,
+    const values = {
+      name: sprintName.trim(),
       goal: sprintGoal,
       startDate: sprintStart || null,
       endDate: sprintEnd || null,
-    });
+    };
+    const { error } = editingSprint
+      ? await updateSprint({ id: editingSprint.id, ...values })
+      : await createSprint({ projectKey, ...values });
     if (error) return;
-    toast("Sprint created!");
-    setCreateSprintOpen(false);
-    setSprintName("");
-    setSprintGoal("");
-    setSprintStart("");
-    setSprintEnd("");
+    toast(editingSprint ? "Sprint updated" : "Sprint created!");
+    setSprintFormOpen(false);
+  }
+
+  async function handleDeleteSprint(sprint: SprintDTO) {
+    const confirmed = await confirm({
+      title: `Delete ${sprint.name}?`,
+      description: "Its tickets are kept and go back to the backlog. The sprint and its burndown history can't be restored.",
+      confirmLabel: "Delete sprint",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    const { error } = await deleteSprint(sprint.id);
+    if (!error) toast(`Deleted ${sprint.name}`);
   }
 
   async function handleStartSprint(sprint: SprintDTO) {
@@ -278,7 +306,7 @@ export default function BacklogPage() {
             {canManage && (
               <button
                 type="button"
-                onClick={() => setCreateSprintOpen(true)}
+                onClick={() => openSprintForm(null)}
                 className="btn-secondary py-1.5 text-xs"
               >
                 <Plus size={14} /> Create Sprint
@@ -465,6 +493,27 @@ export default function BacklogPage() {
                       <Flag size={12} /> Complete Sprint
                     </button>
                   )}
+                  {isAdmin && (
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${sprint.name}`}
+                        title="Edit sprint"
+                        onClick={() => openSprintForm(sprint)}
+                        className="rounded p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <LoadingButton
+                        loading={isBusy(`delete-${sprint.id}`)}
+                        icon={<Trash2 size={14} />}
+                        aria-label={`Delete ${sprint.name}`}
+                        title="Delete sprint"
+                        onClick={() => run(`delete-${sprint.id}`, () => handleDeleteSprint(sprint))}
+                        className="rounded p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -561,14 +610,14 @@ export default function BacklogPage() {
 
       {moveCommentDialog}
 
-      {/* Create Sprint Modal */}
+      {/* Create or edit sprint */}
       <Modal
-        open={createSprintOpen}
-        onClose={() => setCreateSprintOpen(false)}
-        title="Create Sprint"
+        open={sprintFormOpen}
+        onClose={() => setSprintFormOpen(false)}
+        title={editingSprint ? "Edit Sprint" : "Create Sprint"}
         description="Define a focused iteration goal and timeframe."
       >
-        <form onSubmit={submit("create-sprint", handleCreateSprint)} className="space-y-4">
+        <form onSubmit={submit("save-sprint", handleSaveSprint)} className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-ink-secondary">Sprint Name *</label>
             <input
@@ -594,8 +643,8 @@ export default function BacklogPage() {
             <PyDatePicker label="End Date" value={sprintEnd} onChange={setSprintEnd} />
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
-            <button type="button" onClick={() => setCreateSprintOpen(false)} className="btn-secondary">Cancel</button>
-            <LoadingButton type="submit" loading={isBusy("create-sprint")} className="btn-primary">Create Sprint</LoadingButton>
+            <button type="button" onClick={() => setSprintFormOpen(false)} className="btn-secondary">Cancel</button>
+            <LoadingButton type="submit" loading={isBusy("save-sprint")} className="btn-primary">{editingSprint ? "Save Changes" : "Create Sprint"}</LoadingButton>
           </div>
         </form>
       </Modal>

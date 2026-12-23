@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import { Alert, Snackbar, ThemeProvider } from "@mui/material";
 import { baseApi } from "@/frontend/api/base-api";
+import { ConfirmProvider } from "@/frontend/components/ui/ConfirmDialog";
 import { createPycubeMuiTheme } from "@/frontend/lib/mui-theme";
 import { safeNextPath } from "@/frontend/lib/next-path";
 import { onSessionChange } from "@/frontend/lib/session-channel";
@@ -23,7 +24,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <Provider store={store}>
       <AppTheme>
-        {children}
+        <ConfirmProvider>{children}</ConfirmProvider>
         <ToastHost />
       </AppTheme>
       <GlobalShortcuts />

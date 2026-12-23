@@ -1,8 +1,8 @@
 /** The apps of PySuite. They share one login, the same people and the same projects. */
 export const APPS = [
-  { name: "PyTicket", href: "/", description: "Tickets, boards and sprints" },
-  { name: "PyDocs", href: "/docs", description: "Documents and team knowledge" },
-  { name: "PyRepo", href: "/repos", description: "Code and pull requests" },
+  { name: "PyTicket", label: "Tickets", href: "/", description: "Tickets, boards and sprints" },
+  { name: "PyDocs", label: "Docs", href: "/docs", description: "Documents and team knowledge" },
+  { name: "PyRepo", label: "Repos", href: "/repos", description: "Code and pull requests" },
 ] as const;
 
 export type AppName = (typeof APPS)[number]["name"];

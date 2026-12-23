@@ -2,7 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import { GitCommitHorizontal, Loader2 } from "lucide-react";
+import { MenuItem, Select } from "@mui/material";
+import { ArrowRight, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Loader2 } from "lucide-react";
 import { getErrorMessage } from "@/frontend/api/errors";
 import { TicketText } from "@/frontend/components/repo/RepoText";
 import type { CommitItem, PullState, RepoDTO } from "@/shared/types/repo";
@@ -28,13 +29,17 @@ export function RepoStatus({ error }: { error?: unknown }) {
 
 export function BranchSelect({ value, onChange, label = "Branch" }: { value: string; label?: string; onChange: (branch: string) => void }) {
   const { branches } = useRepo();
+  const known = branches.map((b) => b.name);
+  // The value can also be a commit, or a branch that is gone
+  const names = known.includes(value) ? known : [value, ...known];
   return (
-    <select aria-label={label} className="input-field w-auto max-w-[240px] font-mono text-xs" value={value} onChange={(e) => onChange(e.target.value)}>
-      {!branches.some((b) => b.name === value) && <option value={value}>{value}</option>}
-      {branches.map((b) => (
-        <option key={b.name} value={b.name}>{b.name}</option>
+    <Select size="small" className="min-w-[180px] max-w-[240px]" inputProps={{ "aria-label": label }} value={value} onChange={(e) => onChange(e.target.value)}>
+      {names.map((name) => (
+        <MenuItem key={name} value={name}>
+          <span title={name} className="truncate font-mono text-xs">{name}</span>
+        </MenuItem>
       ))}
-    </select>
+    </Select>
   );
 }
 
@@ -67,13 +72,40 @@ export function Pager({ page, hasMore, onChange }: { page: number; hasMore: bool
   );
 }
 
-const STATES: Record<PullState, { label: string; style: string }> = {
-  OPEN: { label: "Open", style: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" },
-  DRAFT: { label: "Draft", style: "border-border bg-surface-muted text-ink-secondary" },
-  MERGED: { label: "Merged", style: "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200" },
-  CLOSED: { label: "Closed", style: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200" },
+const STATES: Record<PullState, { label: string; tone: string; icon: typeof GitMerge }> = {
+  OPEN: { label: "Open", tone: "tone-green", icon: GitPullRequest },
+  DRAFT: { label: "Draft", tone: "tone-gray", icon: GitPullRequestDraft },
+  MERGED: { label: "Merged", tone: "tone-violet", icon: GitMerge },
+  CLOSED: { label: "Closed", tone: "tone-red", icon: GitPullRequestClosed },
 };
 
 export function PullStateBadge({ state }: { state: PullState }) {
-  return <span className={cn("badge", STATES[state].style)}>{STATES[state].label}</span>;
+  const { label, tone, icon: Icon } = STATES[state];
+  return <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-semibold", tone)}><Icon size={14} /> {label}</span>;
+}
+
+/** The state as an icon, for lists */
+export function PullStateIcon({ state }: { state: PullState }) {
+  const { label, tone, icon: Icon } = STATES[state];
+  return <span role="img" aria-label={label} title={label} className={cn("icon-tile h-10 w-10", tone)}><Icon size={18} /></span>;
+}
+
+export function BranchFlow({ from, to }: { from: string; to: string }) {
+  const chip = "min-w-0 truncate rounded-md bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink-secondary";
+  return (
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+      <span className={chip} title={from}>{from}</span>
+      <ArrowRight size={13} aria-label="into" className="shrink-0 text-ink-muted" />
+      <span className={chip} title={to}>{to}</span>
+    </span>
+  );
+}
+
+export function DiffStat({ additions, deletions }: { additions: number; deletions: number }) {
+  return (
+    <span className="inline-flex gap-1.5 font-mono text-xs font-semibold">
+      <span className="text-emerald-700 dark:text-emerald-300">+{additions}</span>
+      <span className="text-red-700 dark:text-red-300">-{deletions}</span>
+    </span>
+  );
 }

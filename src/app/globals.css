@@ -84,7 +84,6 @@
     height: 100%;
     background-color: var(--surface);
     color: var(--ink);
-    letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -96,7 +95,7 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.005em;
+    letter-spacing: -0.015em;
   }
 
   ::selection {
@@ -106,35 +105,96 @@
 }
 
 @layer components {
-  /* Unified Control Spec: 36px height, 6px radius across ALL buttons & inputs */
+  /* Unified Control Spec: 36px height, 8px radius across ALL buttons & inputs */
   .btn-primary {
-    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#1a6fbe] px-3.5 py-0 text-[13px] font-semibold leading-none text-white shadow-sm transition hover:bg-[#0e5aa0] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/30 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#6face0] dark:text-[#0a2540] dark:hover:bg-[#a5cbec];
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#1a6fbe] px-3.5 py-0 text-[13px] font-semibold leading-none text-white shadow-sm transition hover:bg-[#0e5aa0] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/30 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#6face0] dark:text-[#0a2540] dark:hover:bg-[#a5cbec];
   }
   .btn-secondary {
-    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] border border-border-strong bg-surface-elevated px-3.5 py-0 text-[13px] font-medium leading-none text-ink transition hover:bg-surface-muted active:scale-[0.99] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/25 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border-strong bg-surface-elevated px-3.5 py-0 text-[13px] font-medium leading-none text-ink transition hover:bg-surface-muted active:scale-[0.99] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/25 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-ghost {
-    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-2.5 py-0 text-[13px] font-medium leading-none text-ink-secondary transition hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-0 text-[13px] font-medium leading-none text-ink-secondary transition hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-danger {
-    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] bg-[#d64545] px-3.5 py-0 text-[13px] font-semibold leading-none text-white shadow-sm transition hover:bg-[#b83434] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#d64545] px-3.5 py-0 text-[13px] font-semibold leading-none text-white shadow-sm transition hover:bg-[#b83434] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
-  /* Input Spec: exact 36px height, 6px radius (textareas auto-size) */
+  /* Input Spec: exact 36px height, 8px radius (textareas auto-size) */
   .input-field {
-    @apply h-[36px] w-full rounded-[6px] border border-border-strong bg-surface-elevated px-2.5 py-0 text-[13px] text-ink placeholder:text-[#97a4b6] transition-colors focus:border-[var(--border-focus)] focus:outline-none disabled:opacity-60;
+    @apply h-[36px] w-full rounded-lg border border-border-strong bg-surface-elevated px-2.5 py-0 text-[13px] text-ink placeholder:text-[#97a4b6] transition focus:border-[var(--border-focus)] focus:outline-none focus:ring-[3px] focus:ring-[#1a6fbe]/15 disabled:opacity-60;
   }
   textarea.input-field {
     @apply h-auto py-2 leading-relaxed;
   }
 
-  /* Pycube DS Card Spec: 10px radius, crisp border, navy-tinted shadow */
+  /* Pycube DS Card Spec: 12px radius, crisp border, navy-tinted shadow */
   .card {
-    @apply rounded-[10px] border border-border bg-surface-elevated shadow-card;
+    @apply rounded-card border border-border bg-surface-elevated shadow-card;
   }
 
   .badge {
     @apply inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-4;
+  }
+
+  /* A card that opens something */
+  .card-link {
+    @apply transition hover:-translate-y-0.5 hover:border-[var(--border-focus)] hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/30 motion-reduce:hover:translate-y-0;
+  }
+
+  /* An icon on a tinted square. Pair with a tone. */
+  .icon-tile {
+    @apply inline-flex shrink-0 items-center justify-center rounded-[10px];
+  }
+  .tone-blue { @apply bg-[#eaf3fb] text-[#1a6fbe] dark:bg-[#1a4a78] dark:text-[#a5cbec]; }
+  .tone-green { @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-200; }
+  .tone-amber { @apply bg-amber-50 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200; }
+  .tone-red { @apply bg-red-50 text-red-700 dark:bg-red-900/50 dark:text-red-200; }
+  .tone-violet { @apply bg-violet-50 text-violet-700 dark:bg-violet-900/60 dark:text-violet-200; }
+  .tone-gray { @apply bg-surface-muted text-ink-secondary; }
+
+  /* A choice between a few views */
+  .segmented {
+    @apply inline-flex max-w-full gap-1 overflow-x-auto rounded-[10px] border border-border bg-surface-muted p-1;
+  }
+  .segmented-item {
+    @apply inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-3 text-[13px] font-medium text-ink-muted transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a6fbe]/40;
+  }
+  .segmented-item[aria-current="page"],
+  .segmented-item[aria-selected="true"] {
+    @apply bg-surface-elevated font-semibold text-ink shadow-sm;
+  }
+  .count {
+    @apply inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-surface-muted px-1.5 text-[11px] font-semibold text-ink-secondary;
+  }
+
+  /* A short label on a tint. Pair with a tone. */
+  .tag {
+    @apply inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[12px] font-semibold leading-none;
+  }
+
+  /* A filter that is on or off */
+  .chip {
+    @apply inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong bg-surface-elevated px-3 text-[13px] font-medium leading-none text-ink-secondary transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#1a6fbe]/25;
+  }
+  .chip[aria-pressed="true"] {
+    @apply border-[#1a6fbe] bg-[#eaf3fb] font-semibold text-[#0e5aa0] dark:border-[#6face0] dark:bg-[#1a4a78] dark:text-[#cfe3f6];
+  }
+
+  /* A button that is only an icon. Give it an aria-label. */
+  .icon-btn {
+    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a6fbe]/40 disabled:cursor-not-allowed disabled:opacity-30;
+  }
+  .icon-btn-danger {
+    @apply hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-900/50 dark:hover:text-red-200;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-medium leading-4 text-ink-secondary;
+  }
+
+  /* A key, a branch or a file name inside a line of text */
+  .code {
+    @apply rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[12px] text-ink-secondary;
   }
 
   .kbd {
@@ -277,6 +337,7 @@
 /* PyRepo: text that GitHub made from Markdown */
 .github-html { overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
 .github-html > * + * { margin-top: 0.75em; }
+.github-html > :first-child, .github-html > :first-child > :first-child { margin-top: 0 !important; }
 .github-html h1, .github-html h2, .github-html h3, .github-html h4 { margin: 1.2em 0 0.5em; font-weight: 700; line-height: 1.3; }
 .github-html h1 { font-size: 1.6em; }
 .github-html h2 { font-size: 1.3em; }

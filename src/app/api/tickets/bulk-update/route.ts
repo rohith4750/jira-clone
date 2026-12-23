@@ -6,7 +6,6 @@ import { denyUnlessProjectRole, getProjectRoles } from "@/backend/project-access
 import {
   captureSprintSnapshot,
   createNotification,
-  dispatchSlackEvent,
   logActivity,
   notifyFollowers,
   runAutomations,
@@ -212,15 +211,6 @@ export async function POST(req: NextRequest) {
         type: moved ? "STATUS_CHANGED" : "TICKET_UPDATED",
         title: moved ? `${now.key} moved to ${now.status.name}` : `${now.key} was updated`,
         message: `${auth.session.name} updated "${now.title}": ${changes.map((c) => `${c.field} → ${c.newValue}`).join(", ")}`,
-      });
-    }
-
-    const moved = changed.filter(({ old, now }) => old.statusId !== now.statusId);
-    if (moved.length > 0) {
-      await dispatchSlackEvent({
-        projectId: moved[0].now.projectId,
-        event: "STATUS_CHANGED",
-        message: `🔄 ${auth.session.name} moved ${moved.length} ticket${moved.length === 1 ? "" : "s"} to *${moved[0].now.status.name}*: ${moved.map(({ now }) => now.key).join(", ")}`,
       });
     }
   });

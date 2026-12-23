@@ -3,7 +3,7 @@ import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { denyUnlessProjectRole } from "@/backend/project-access";
 import { createLinkSchema } from "@/backend/validations";
-import { dispatchSlackEvent, logActivity, notifyFollowers } from "@/backend/ticket-events";
+import { logActivity, notifyFollowers } from "@/backend/ticket-events";
 
 export async function POST(
   req: NextRequest,
@@ -93,12 +93,6 @@ export async function POST(
       type: "BLOCKED",
       title: `${target.key} is now blocked by ${source.key}`,
       message: `${auth.session.name} marked ${source.key} as blocking ${target.key}.`,
-    });
-    await dispatchSlackEvent({
-      projectId: target.projectId,
-      event: "BLOCKED",
-      ticketId: target.id,
-      message: `🚧 *${target.key}* is now *BLOCKED* by *${source.key}* (${source.title})`,
     });
   }
 

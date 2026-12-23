@@ -37,6 +37,10 @@ export const projectsApi = baseApi.injectEndpoints({
       query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}`, method: "PATCH", body }),
       invalidatesTags: ["Project"],
     }),
+    deleteProject: build.mutation<unknown, string>({
+      query: (projectKey) => ({ url: `/projects/${projectKey}`, method: "DELETE" }),
+      invalidatesTags: ["Project", "Ticket", "Sprint", "Release", "Page", "Repo", "Notification"],
+    }),
 
     addStatus: build.mutation<unknown, ProjectBody>({
       query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}/statuses`, method: "POST", body }),
@@ -120,10 +124,6 @@ export const projectsApi = baseApi.injectEndpoints({
       query: ({ projectKey, id }) => ({ url: `/projects/${projectKey}/forms`, method: "DELETE", params: { id } }),
       invalidatesTags: ["Project"],
     }),
-    testSlack: build.mutation<unknown, { projectId: string }>({
-      query: (body) => ({ url: "/integrations/slack/test", method: "POST", body }),
-      invalidatesTags: ["Project"],
-    }),
 
     getEpics: build.query<EpicNode[], string>({
       query: (projectKey) => `/projects/${projectKey}/epics`,
@@ -143,6 +143,11 @@ export const projectsApi = baseApi.injectEndpoints({
     updateSprint: build.mutation<unknown, { id: string } & Body>({
       query: ({ id, ...body }) => ({ url: `/sprints/${id}`, method: "PATCH", body }),
       invalidatesTags: ["Sprint"],
+    }),
+    /** Its tickets go back to the backlog. */
+    deleteSprint: build.mutation<unknown, string>({
+      query: (id) => ({ url: `/sprints/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Sprint", "Ticket"],
     }),
     completeSprint: build.mutation<
       { completedCount: number; movedCount: number; movedTo: string },
@@ -173,6 +178,7 @@ export const {
   useGetProjectQuery,
   useCreateProjectMutation,
   useUpdateProjectMutation,
+  useDeleteProjectMutation,
   useAddStatusMutation,
   useReorderStatusesMutation,
   useDeleteStatusMutation,
@@ -187,11 +193,11 @@ export const {
   useDeleteAutomationMutation,
   useAddIntakeFormMutation,
   useDeleteIntakeFormMutation,
-  useTestSlackMutation,
   useGetEpicsQuery,
   useGetSprintsQuery,
   useCreateSprintMutation,
   useUpdateSprintMutation,
+  useDeleteSprintMutation,
   useCompleteSprintMutation,
   useGetReleasesQuery,
   useCreateReleaseMutation,

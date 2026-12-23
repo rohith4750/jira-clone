@@ -9,6 +9,10 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // Most of the app is set in `text-xs`; 12px was hard to read
+      fontSize: {
+        xs: ["13px", "18px"],
+      },
       colors: {
         // Pycube Design System — Clinical Blue (Primary)
         brand: {
@@ -64,14 +68,14 @@ const config: Config = {
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       boxShadow: {
-        card: "0 1px 3px 0 rgb(10 37 64 / 0.08), 0 1px 2px 0 rgb(10 37 64 / 0.06)",
-        "card-hover": "0 4px 12px 0 rgb(10 37 64 / 0.08), 0 2px 4px 0 rgb(10 37 64 / 0.05)",
+        card: "0 1px 2px 0 rgb(10 37 64 / 0.05), 0 4px 16px -4px rgb(10 37 64 / 0.07)",
+        "card-hover": "0 2px 4px 0 rgb(10 37 64 / 0.05), 0 12px 28px -6px rgb(10 37 64 / 0.14)",
         popover: "0 12px 28px rgb(10 37 64 / 0.12), 0 4px 10px rgb(10 37 64 / 0.06)",
         drawer: "-8px 0 28px rgb(10 37 64 / 0.14)",
         "brand-lift": "0 8px 20px rgb(26 111 190 / 0.28)",
       },
       borderRadius: {
-        card: "10px",
+        card: "12px",
       },
       keyframes: {
         "fade-in": {
