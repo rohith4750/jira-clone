@@ -1,84 +1,31 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Bell, CheckCheck, Loader2, Mail } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useGetInboxQuery, useMarkNotificationsReadMutation } from "@/api/services/workspace-api";
+import { useAppActions } from "@/store/hooks";
 import { Avatar } from "@/components/ui/Badges";
 import { cn, formatRelativeTime } from "@/lib/utils";
-import type { SafeUser } from "@/types";
-
-interface NotificationItem {
-  id: string;
-  type: string;
-  title: string;
-  message: string;
-  isRead: boolean;
-  createdAt: string;
-  actor: SafeUser | null;
-  ticket: { id: string; key: string; title: string } | null;
-}
-
-interface EmailItem {
-  id: string;
-  toEmail: string;
-  subject: string;
-  body: string;
-  status: string;
-  ticketKey: string | null;
-  createdAt: string;
-}
+import type { NotificationItem } from "@/types/api";
 
 export default function NotificationsPage() {
-  const { setUnreadCount, openTicket, toast } = useApp();
+  const { openTicket, toast } = useAppActions();
   const [tab, setTab] = useState<"inbox" | "email">("inbox");
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [emails, setEmails] = useState<EmailItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/notifications${unreadOnly ? "?unread=true" : ""}`, {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const d = await res.json();
-        setNotifications(d.notifications || []);
-        setEmails(d.emails || []);
-        setUnreadCount(d.unreadCount ?? 0);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [unreadOnly, setUnreadCount]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const { currentData: inbox, isFetching } = useGetInboxQuery({ unreadOnly });
+  const [markRead] = useMarkNotificationsReadMutation();
+  const notifications = inbox?.notifications ?? [];
+  const emails = inbox?.emails ?? [];
+  const loading = isFetching && !inbox;
 
   async function markAllRead() {
-    const res = await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markAll: true }),
-    });
-    if (res.ok) {
-      toast("All notifications marked read");
-      loadData();
-    }
+    const { error } = await markRead({ markAll: true });
+    if (!error) toast("All notifications marked read");
   }
 
-  async function openNotif(item: NotificationItem) {
-    if (!item.isRead) {
-      await fetch("/api/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: item.id }),
-      });
-    }
+  function openNotif(item: NotificationItem) {
+    if (!item.isRead) void markRead({ id: item.id });
     if (item.ticket) openTicket(item.ticket.key);
-    loadData();
   }
 
   return (

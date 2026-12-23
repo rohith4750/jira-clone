@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import {
@@ -25,8 +25,19 @@ import {
   Search,
   Zap,
 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import {
+  useCompleteSprintMutation,
+  useCreateSprintMutation,
+  useGetProjectQuery,
+  useGetSprintsQuery,
+  useUpdateSprintMutation,
+} from "@/api/services/projects-api";
+import { useGetTicketsQuery, useRankTicketsMutation, useUpdateTicketMutation } from "@/api/services/tickets-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
+import { MissingRecord } from "@/components/ui/LoadError";
+import { LoadingButton } from "@/components/ui/LoadingButton";
+import { useBusy } from "@/hooks/useBusy";
 import {
   AvatarStack,
   BlockedBadge,
@@ -40,23 +51,24 @@ import { PyDatePicker } from "@/components/ui/PyDatePicker";
 import { cn, formatShortDate } from "@/lib/utils";
 import type { SprintDTO, TicketCardDTO } from "@/types";
 
-interface ProjectInfo {
-  id: string;
-  key: string;
-  name: string;
-  color: string;
-  description: string;
-}
+// Stable fallback, so the memos below don't rerun while data loads
+const NO_TICKETS: TicketCardDTO[] = [];
 
 export default function BacklogPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user, toast, openTicket, openCreateTicket, ticketRefreshToken } = useApp();
+  const { user } = useCurrentUser();
+  const { toast, openTicket, openCreateTicket } = useAppActions();
 
-  const [project, setProject] = useState<ProjectInfo | null>(null);
-  const [sprints, setSprints] = useState<SprintDTO[]>([]);
-  const [tickets, setTickets] = useState<TicketCardDTO[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
+  const { currentData: sprints = [], isLoading: sprintsLoading } = useGetSprintsQuery(projectKey);
+  const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey });
+  const loading = (projectFetching && !project) || sprintsLoading || ticketsLoading;
+  const [createSprint] = useCreateSprintMutation();
+  const [updateSprint] = useUpdateSprintMutation();
+  const [completeSprint] = useCompleteSprintMutation();
+  const [updateTicket] = useUpdateTicketMutation();
+  const [rankTickets] = useRankTicketsMutation();
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ backlog: true });
   const [search, setSearch] = useState("");
@@ -74,6 +86,8 @@ export default function BacklogPage() {
   const [moveTo, setMoveTo] = useState<"BACKLOG" | "NEXT_SPRINT" | "NEW_SPRINT">("BACKLOG");
   const [targetSprintId, setTargetSprintId] = useState("");
   const [newSprintName, setNewSprintName] = useState("");
+
+  const { run, submit, isBusy } = useBusy();
 
   const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
   const canEdit = user && user.role !== "VIEWER";
@@ -98,44 +112,6 @@ export default function BacklogPage() {
     await moveTicketToSprint(ticket, targetSprintId);
   }
 
-  const loadData = useCallback(async () => {
-    try {
-      const [pRes, sRes, tRes] = await Promise.all([
-        fetch(`/api/projects/${projectKey}`, { cache: "no-store" }),
-        fetch(`/api/projects/${projectKey}/sprints`, { cache: "no-store" }),
-        fetch(`/api/tickets?projectKey=${projectKey}`, { cache: "no-store" }),
-      ]);
-      if (pRes.ok) {
-        const pd = await pRes.json();
-        setProject(pd.project);
-      }
-      if (sRes.ok) {
-        const sd = await sRes.json();
-        const list: SprintDTO[] = sd.sprints || [];
-        setSprints(list);
-        setExpanded((prev) => {
-          const next = { ...prev };
-          for (const sp of list) {
-            if (next[sp.id] === undefined && sp.status !== "COMPLETED") {
-              next[sp.id] = true;
-            }
-          }
-          return next;
-        });
-      }
-      if (tRes.ok) {
-        const td = await tRes.json();
-        setTickets(td.tickets || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectKey]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData, ticketRefreshToken]);
-
   const epics = useMemo(() => tickets.filter((t) => t.type === "EPIC"), [tickets]);
 
   const workItems = useMemo(() => {
@@ -153,76 +129,50 @@ export default function BacklogPage() {
   async function handleCreateSprint(e: React.FormEvent) {
     e.preventDefault();
     if (!sprintName.trim()) return;
-    const res = await fetch(`/api/projects/${projectKey}/sprints`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: sprintName,
-        goal: sprintGoal,
-        startDate: sprintStart || null,
-        endDate: sprintEnd || null,
-      }),
+    const { error } = await createSprint({
+      projectKey,
+      name: sprintName,
+      goal: sprintGoal,
+      startDate: sprintStart || null,
+      endDate: sprintEnd || null,
     });
-    if (res.ok) {
-      toast("Sprint created!");
-      setCreateSprintOpen(false);
-      setSprintName("");
-      setSprintGoal("");
-      setSprintStart("");
-      setSprintEnd("");
-      loadData();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed to create sprint", "error");
-    }
+    if (error) return;
+    toast("Sprint created!");
+    setCreateSprintOpen(false);
+    setSprintName("");
+    setSprintGoal("");
+    setSprintStart("");
+    setSprintEnd("");
   }
 
   async function handleStartSprint(sprint: SprintDTO) {
-    const res = await fetch(`/api/sprints/${sprint.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "ACTIVE" }),
-    });
-    if (res.ok) {
-      toast(`Started ${sprint.name}!`);
-      loadData();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Could not start sprint", "error");
-    }
+    const { error } = await updateSprint({ id: sprint.id, status: "ACTIVE" });
+    if (!error) toast(`Started ${sprint.name}!`);
   }
 
   async function handleCompleteSprint(e: React.FormEvent) {
     e.preventDefault();
     if (!completingSprint) return;
-    const res = await fetch(`/api/sprints/${completingSprint.id}/complete`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        moveTo,
-        targetSprintId: moveTo === "NEXT_SPRINT" ? targetSprintId : undefined,
-        newSprintName: moveTo === "NEW_SPRINT" ? newSprintName : undefined,
-      }),
+    const { data } = await completeSprint({
+      id: completingSprint.id,
+      moveTo,
+      targetSprintId: moveTo === "NEXT_SPRINT" ? targetSprintId : undefined,
+      newSprintName: moveTo === "NEW_SPRINT" ? newSprintName : undefined,
     });
-    const d = await res.json();
-    if (res.ok) {
-      toast(`Completed! ${d.completedCount} done, ${d.movedCount} moved to ${d.movedTo}.`);
-      setCompletingSprint(null);
-      loadData();
-    } else {
-      toast(d.error || "Could not complete sprint", "error");
-    }
+    if (!data) return;
+    toast(`Completed! ${data.completedCount} done, ${data.movedCount} moved to ${data.movedTo}.`);
+    setCompletingSprint(null);
   }
 
   async function moveTicketToSprint(ticket: TicketCardDTO, sprintId: string | null) {
-    const res = await fetch(`/api/tickets/${ticket.key}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sprintId }),
+    // The row moves at once, and moves back if the save fails
+    const { error } = await updateTicket({
+      key: ticket.key,
+      patch: { sprintId },
+      optimistic: { projectKey, changes: { sprintId } },
     });
-    if (res.ok) {
+    if (!error) {
       toast(`Moved ${ticket.key} to ${sprintId ? sprints.find((s) => s.id === sprintId)?.name || "Sprint" : "Backlog"}`);
-      loadData();
     }
   }
 
@@ -233,14 +183,7 @@ export default function BacklogPage() {
     const [item] = copy.splice(index, 1);
     copy.splice(targetIdx, 0, item);
 
-    await fetch("/api/tickets/bulk-rank", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        updates: copy.map((t, idx) => ({ id: t.id, rank: idx + 1 })),
-      }),
-    });
-    loadData();
+    await rankTickets({ projectKey, ids: copy.map((t) => t.id) });
   }
 
   if (loading) {
@@ -250,9 +193,10 @@ export default function BacklogPage() {
       </div>
     );
   }
-  if (!project) return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
+  if (!project) return <MissingRecord what="Project" error={projectError} />;
 
   const backlogItems = workItems.filter((t) => t.sprintId === null);
+  const activeSprint = sprints.find((s) => s.status === "ACTIVE");
   const plannedSprints = sprints.filter((s) => s.status === "PLANNED");
 
   return (
@@ -332,7 +276,7 @@ export default function BacklogPage() {
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleBacklogDragEnd}>
         {sprints.map((sprint) => {
           const items = workItems.filter((t) => t.sprintId === sprint.id);
-          const isOpen = Boolean(expanded[sprint.id]);
+          const isOpen = expanded[sprint.id] ?? sprint.status !== "COMPLETED";
           const totalPts = items.reduce((s, t) => s + (t.storyPoints ?? 0), 0);
           const donePts = items
             .filter((t) => t.status.category === "DONE")
@@ -374,13 +318,16 @@ export default function BacklogPage() {
                     /{totalPts} pts
                   </span>
                   {canManage && sprint.status === "PLANNED" && (
-                    <button
-                      type="button"
-                      onClick={() => handleStartSprint(sprint)}
-                      className="btn-primary py-1 px-2.5 text-xs"
+                    <LoadingButton
+                      loading={isBusy(`start-${sprint.id}`)}
+                      icon={<Play size={12} />}
+                      disabled={Boolean(activeSprint)}
+                      title={activeSprint ? `Complete ${activeSprint.name} before starting another sprint` : undefined}
+                      onClick={() => run(`start-${sprint.id}`, () => handleStartSprint(sprint))}
+                      className="btn-primary py-1 px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Play size={12} /> Start Sprint
-                    </button>
+                      Start Sprint
+                    </LoadingButton>
                   )}
                   {canManage && sprint.status === "ACTIVE" && (
                     <button
@@ -491,7 +438,7 @@ export default function BacklogPage() {
         title="Create Sprint"
         description="Define a focused iteration goal and timeframe."
       >
-        <form onSubmit={handleCreateSprint} className="space-y-4">
+        <form onSubmit={submit("create-sprint", handleCreateSprint)} className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-ink-secondary">Sprint Name *</label>
             <input
@@ -518,7 +465,7 @@ export default function BacklogPage() {
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <button type="button" onClick={() => setCreateSprintOpen(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">Create Sprint</button>
+            <LoadingButton type="submit" loading={isBusy("create-sprint")} className="btn-primary">Create Sprint</LoadingButton>
           </div>
         </form>
       </Modal>
@@ -530,7 +477,7 @@ export default function BacklogPage() {
         title={`Complete ${completingSprint?.name || ""}`}
         description="Choose where unfinished tickets should automatically move."
       >
-        <form onSubmit={handleCompleteSprint} className="space-y-4">
+        <form onSubmit={submit("complete-sprint", handleCompleteSprint)} className="space-y-4">
           <div className="rounded-lg border border-border bg-surface-muted/40 p-3 text-xs text-ink-secondary">
             Unfinished tickets:{" "}
             <strong className="text-ink">
@@ -606,7 +553,7 @@ export default function BacklogPage() {
 
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <button type="button" onClick={() => setCompletingSprint(null)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">Complete Sprint</button>
+            <LoadingButton type="submit" loading={isBusy("complete-sprint")} className="btn-primary">Complete Sprint</LoadingButton>
           </div>
         </form>
       </Modal>

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import {
@@ -27,8 +28,15 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useGetProjectQuery } from "@/api/services/projects-api";
+import { useCreateTicketMutation, useGetTicketsQuery, useUpdateTicketMutation } from "@/api/services/tickets-api";
+import { useGetUsersQuery } from "@/api/services/workspace-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
+import { MissingRecord } from "@/components/ui/LoadError";
+import { MultiAssigneeSelect } from "@/components/tickets/MultiAssigneeSelect";
+import { LoadingButton } from "@/components/ui/LoadingButton";
+import { useBusy } from "@/hooks/useBusy";
 import {
   Avatar,
   AvatarStack,
@@ -39,27 +47,24 @@ import {
   TypeIcon,
 } from "@/components/ui/Badges";
 import { cn, formatCompactDate, isDueOverdue } from "@/lib/utils";
-import type { SafeUser, SprintDTO, TicketCardDTO, WorkflowStatusDTO } from "@/types";
+import type { SafeUser, TicketCardDTO, WorkflowStatusDTO } from "@/types";
 
-interface ProjectInfo {
-  id: string;
-  key: string;
-  name: string;
-  color: string;
-  description: string;
-  statuses: WorkflowStatusDTO[];
-  sprints: SprintDTO[];
-}
+// Stable fallbacks, so the memos below don't rerun while data loads
+const NO_TICKETS: TicketCardDTO[] = [];
+const NO_USERS: SafeUser[] = [];
 
 export default function BoardPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user, toast, openTicket, openCreateTicket, ticketRefreshToken } = useApp();
+  const { user } = useCurrentUser();
+  const { toast, openTicket, openCreateTicket } = useAppActions();
 
-  const [project, setProject] = useState<ProjectInfo | null>(null);
-  const [tickets, setTickets] = useState<TicketCardDTO[]>([]);
-  const [users, setUsers] = useState<SafeUser[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
+  const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey });
+  const { data: users = NO_USERS } = useGetUsersQuery();
+  const [updateTicket] = useUpdateTicketMutation();
+  const [createTicket] = useCreateTicketMutation();
+  const loading = (projectFetching && !project) || ticketsLoading;
 
   // Filters
   const [sprintFilter, setSprintFilter] = useState<string>("active");
@@ -77,6 +82,8 @@ export default function BoardPage() {
   // Inline quick create per column
   const [quickColId, setQuickColId] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState("");
+  const [quickAssigneeIds, setQuickAssigneeIds] = useState<string[]>([]);
+  const { submit, isBusy } = useBusy();
 
   const canDrag = user && user.role !== "VIEWER";
 
@@ -86,43 +93,17 @@ export default function BoardPage() {
     })
   );
 
-  const loadBoard = useCallback(async () => {
-    try {
-      const [pRes, tRes, uRes] = await Promise.all([
-        fetch(`/api/projects/${projectKey}`, { cache: "no-store" }),
-        fetch(`/api/tickets?projectKey=${projectKey}`, { cache: "no-store" }),
-        fetch(`/api/users`, { cache: "no-store" }),
-      ]);
-      if (pRes.ok) {
-        const pd = await pRes.json();
-        setProject(pd.project);
-      }
-      if (tRes.ok) {
-        const td = await tRes.json();
-        setTickets(td.tickets || []);
-      }
-      if (uRes.ok) {
-        const ud = await uRes.json();
-        setUsers(ud.users || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectKey]);
-
-  useEffect(() => {
-    loadBoard();
-  }, [loadBoard, ticketRefreshToken]);
-
   const activeSprint = project?.sprints.find((s) => s.status === "ACTIVE") || null;
+  // Backlog work stays off the board until a sprint starts. A project that has
+  // no sprints at all is plain kanban, so its board shows everything.
+  const awaitingSprint = sprintFilter === "active" && !activeSprint && (project?.sprints.length ?? 0) > 0;
 
   const filteredTickets = useMemo(() => {
     return tickets.filter((t) => {
       if (t.type === "EPIC") return false;
       if (sprintFilter === "active") {
-        if (activeSprint) {
-          if (t.sprintId !== activeSprint.id) return false;
-        }
+        if (awaitingSprint) return false;
+        if (activeSprint && t.sprintId !== activeSprint.id) return false;
       } else if (sprintFilter === "backlog") {
         if (t.sprintId !== null) return false;
       } else if (sprintFilter !== "all") {
@@ -156,7 +137,7 @@ export default function BoardPage() {
       }
       return true;
     });
-  }, [tickets, sprintFilter, activeSprint, mineOnly, blockedOnly, bugsOnly, recentOnly, overdueOnly, assigneeFilter, searchQuery, user?.id]);
+  }, [tickets, sprintFilter, activeSprint, awaitingSprint, mineOnly, blockedOnly, bugsOnly, recentOnly, overdueOnly, assigneeFilter, searchQuery, user?.id]);
 
   const ticketsByStatus = useMemo(() => {
     const map = new Map<string, TicketCardDTO[]>();
@@ -197,27 +178,13 @@ export default function BoardPage() {
 
     if (!targetStatus || targetStatus.id === ticket.statusId) return;
 
-    // Optimistic update
-    const prevTickets = tickets;
-    setTickets((curr) =>
-      curr.map((t) => (t.id === ticket.id ? { ...t, statusId: targetStatus.id, status: targetStatus } : t))
-    );
-
-    const res = await fetch(`/api/tickets/${ticket.key}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ statusId: targetStatus.id }),
+    // The card moves at once, and moves back if a workflow rule rejects it
+    const { error } = await updateTicket({
+      key: ticket.key,
+      patch: { statusId: targetStatus.id },
+      optimistic: { projectKey, changes: { statusId: targetStatus.id, status: targetStatus } },
     });
-    const data = await res.json();
-    if (!res.ok) {
-      // Revert on workflow rule rejection
-      setTickets(prevTickets);
-      toast(data.error || "Workflow rule prevented this move", "error");
-      return;
-    }
-
-    toast(`Moved ${ticket.key} → ${targetStatus.name}`, "success");
-    loadBoard();
+    if (!error) toast(`Moved ${ticket.key} → ${targetStatus.name}`);
   }
 
   async function handleQuickCreate(statusId: string, e: React.FormEvent) {
@@ -230,27 +197,20 @@ export default function BoardPage() {
         ? null
         : sprintFilter;
 
-    const res = await fetch("/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        projectId: project.id,
-        statusId,
-        sprintId,
-        title: quickTitle.trim(),
-        type: "TASK",
-        priority: "MEDIUM",
-      }),
+    const { data: ticket } = await createTicket({
+      projectId: project.id,
+      statusId,
+      sprintId,
+      title: quickTitle.trim(),
+      type: "TASK",
+      priority: "MEDIUM",
+      assigneeIds: quickAssigneeIds,
     });
-    if (res.ok) {
-      setQuickTitle("");
-      setQuickColId(null);
-      toast("Ticket created");
-      loadBoard();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed to create ticket", "error");
-    }
+    if (!ticket) return;
+    setQuickTitle("");
+    setQuickAssigneeIds([]);
+    setQuickColId(null);
+    toast(awaitingSprint ? `Created ${ticket.key} in the Backlog` : `Created ${ticket.key}`);
   }
 
   if (loading) {
@@ -262,7 +222,7 @@ export default function BoardPage() {
   }
 
   if (!project) {
-    return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
+    return <MissingRecord what="Project" error={projectError} />;
   }
 
   const blockedCount = filteredTickets.filter((t) => t.isBlocked).length;
@@ -312,7 +272,7 @@ export default function BoardPage() {
             onChange={(e) => setSprintFilter(e.target.value)}
             sx={{ minWidth: 210, "& .MuiOutlinedInput-root": { fontSize: "0.78rem", height: 34 } }}
           >
-            {activeSprint && <MenuItem value="active">Active: {activeSprint.name}</MenuItem>}
+            <MenuItem value="active">{activeSprint ? `Active: ${activeSprint.name}` : "Active sprint"}</MenuItem>
             <MenuItem value="all">All Project Tickets</MenuItem>
             <MenuItem value="backlog">Backlog Only</MenuItem>
             {project.sprints
@@ -375,6 +335,16 @@ export default function BoardPage() {
         </div>
       </div>
 
+      {awaitingSprint && (
+        <p className="border-b border-border bg-surface-muted/40 px-5 py-2.5 text-xs text-ink-secondary lg:px-6">
+          No sprint is active, so the board is empty. Start one from the{" "}
+          <Link href={`/projects/${project.key}/backlog`} className="font-semibold text-brand-600 hover:underline">
+            Backlog
+          </Link>
+          .
+        </p>
+      )}
+
       {/* Kanban Columns Canvas */}
       <div className="board-canvas flex-1 overflow-x-auto overflow-y-hidden p-4 lg:p-5">
         <DndContext
@@ -398,13 +368,18 @@ export default function BoardPage() {
                   onOpenTicket={openTicket}
                   isQuickAdding={quickColId === status.id}
                   quickTitle={quickTitle}
+                  quickSaving={isBusy("quick-create")}
+                  users={users}
+                  quickAssigneeIds={quickAssigneeIds}
+                  onQuickAssigneesChange={setQuickAssigneeIds}
                   onStartQuickAdd={() => {
                     setQuickColId(status.id);
                     setQuickTitle("");
+                    setQuickAssigneeIds([]);
                   }}
                   onQuickTitleChange={setQuickTitle}
                   onCancelQuickAdd={() => setQuickColId(null)}
-                  onSubmitQuickAdd={(e) => handleQuickCreate(status.id, e)}
+                  onSubmitQuickAdd={submit("quick-create", (e) => handleQuickCreate(status.id, e))}
                 />
               );
             })}
@@ -431,6 +406,10 @@ function BoardColumn({
   onOpenTicket,
   isQuickAdding,
   quickTitle,
+  quickSaving,
+  users,
+  quickAssigneeIds,
+  onQuickAssigneesChange,
   onStartQuickAdd,
   onQuickTitleChange,
   onCancelQuickAdd,
@@ -443,6 +422,10 @@ function BoardColumn({
   onOpenTicket: (key: string) => void;
   isQuickAdding: boolean;
   quickTitle: string;
+  quickSaving: boolean;
+  users: SafeUser[];
+  quickAssigneeIds: string[];
+  onQuickAssigneesChange: (ids: string[]) => void;
   onStartQuickAdd: () => void;
   onQuickTitleChange: (v: string) => void;
   onCancelQuickAdd: () => void;
@@ -511,18 +494,31 @@ function BoardColumn({
               className="w-full bg-transparent text-xs font-medium text-ink placeholder:text-ink-muted focus:outline-none"
               placeholder="Ticket title… press Enter"
               value={quickTitle}
+              disabled={quickSaving}
               onChange={(e) => onQuickTitleChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") onCancelQuickAdd();
               }}
             />
+            <MultiAssigneeSelect
+              users={users}
+              label=""
+              value={quickAssigneeIds}
+              onChange={onQuickAssigneesChange}
+              disabled={quickSaving}
+            />
             <div className="flex items-center justify-end gap-1.5">
-              <button type="button" onClick={onCancelQuickAdd} className="btn-ghost py-1 px-2 text-[11px]">
+              <button type="button" onClick={onCancelQuickAdd} disabled={quickSaving} className="btn-ghost py-1 px-2 text-[11px]">
                 Cancel
               </button>
-              <button type="submit" className="btn-primary py-1 px-2.5 text-[11px]">
+              <LoadingButton
+                type="submit"
+                loading={quickSaving}
+                disabled={quickTitle.trim().length < 2}
+                className="btn-primary py-1 px-2.5 text-[11px]"
+              >
                 Add
-              </button>
+              </LoadingButton>
             </div>
           </form>
         )}

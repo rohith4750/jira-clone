@@ -45,12 +45,27 @@ export async function PATCH(
     }
   }
 
-  const sprint = await prisma.sprint.update({
-    where: { id },
-    data: updateData,
+  const starting = parsed.data.status === "ACTIVE" && existing.status !== "ACTIVE";
+  const { sprint, running } = await prisma.$transaction(async (tx) => {
+    if (starting) {
+      // Locks the project, so two sprints started at the same moment can't both pass the check
+      await tx.$queryRaw`SELECT "id" FROM "Project" WHERE "id" = ${existing.projectId} FOR UPDATE`;
+      const running = await tx.sprint.findFirst({
+        where: { projectId: existing.projectId, status: "ACTIVE", id: { not: id } },
+        select: { name: true },
+      });
+      if (running) return { sprint: null, running };
+    }
+    return { sprint: await tx.sprint.update({ where: { id }, data: updateData }), running: null };
   });
+  if (!sprint) {
+    return NextResponse.json(
+      { error: `${running.name} is still active. Complete it before starting another sprint.` },
+      { status: 409 }
+    );
+  }
 
-  if (parsed.data.status === "ACTIVE" && existing.status !== "ACTIVE") {
+  if (starting) {
     await captureSprintSnapshot(sprint.id);
     await dispatchSlackEvent({
       projectId: sprint.projectId,

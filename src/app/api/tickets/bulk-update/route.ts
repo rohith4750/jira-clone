@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireApiAuth } from "@/lib/auth";
 import { logActivity } from "@/lib/ticket-events";
+import { moveToSprint } from "@/lib/ticket-hierarchy";
 import type { TicketPriority } from "@prisma/client";
 
 export async function POST(req: NextRequest) {
@@ -28,14 +29,38 @@ export async function POST(req: NextRequest) {
   const data: Record<string, unknown> = {};
   if (priority) data.priority = priority;
   if (statusId) data.statusId = statusId;
-  if (sprintId !== undefined) data.sprintId = sprintId;
 
-  if (Object.keys(data).length > 0) {
-    await prisma.ticket.updateMany({
+  if (sprintId !== undefined) {
+    const selected = await prisma.ticket.findMany({
       where: { id: { in: ticketIds } },
-      data,
+      select: { key: true, type: true, parentId: true, projectId: true },
     });
+    // A subtask may move only along with its parent
+    const stray = selected.find((t) => t.type === "SUBTASK" && !(t.parentId && ticketIds.includes(t.parentId)));
+    if (stray) {
+      return NextResponse.json(
+        { error: `${stray.key} is a subtask and stays in its parent's sprint. Move the parent ticket instead.` },
+        { status: 400 }
+      );
+    }
+    if (sprintId) {
+      const epic = selected.find((t) => t.type === "EPIC");
+      if (epic) {
+        return NextResponse.json({ error: `${epic.key} is an epic and can't be put in a sprint.` }, { status: 400 });
+      }
+      const sprint = await prisma.sprint.findUnique({ where: { id: sprintId }, select: { projectId: true } });
+      if (!sprint || selected.some((t) => t.projectId !== sprint.projectId)) {
+        return NextResponse.json({ error: "Sprint not found in these tickets' project." }, { status: 400 });
+      }
+    }
   }
+
+  await prisma.$transaction(async (tx) => {
+    if (Object.keys(data).length > 0) {
+      await tx.ticket.updateMany({ where: { id: { in: ticketIds } }, data });
+    }
+    if (sprintId !== undefined) await moveToSprint(tx, ticketIds, sprintId);
+  });
 
   if (addAssigneeId) {
     for (const tid of ticketIds) {

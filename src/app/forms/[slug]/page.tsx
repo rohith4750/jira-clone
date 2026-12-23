@@ -1,74 +1,48 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { CheckCircle2, Loader2, Send } from "lucide-react";
+import { getErrorMessage, isNotFound } from "@/api/errors";
+import { useGetPublicFormQuery, workspaceApi } from "@/api/services/workspace-api";
 import { PyTicketLogo } from "@/components/ui/Logo";
-
-interface PublicForm {
-  slug: string;
-  title: string;
-  description: string;
-  defaultType: string;
-  defaultPriority: string;
-  fields: Array<{ name: string; label: string; type: string; required?: boolean }>;
-  project: { key: string; name: string; color: string };
-}
+import { useAppDispatch } from "@/store/hooks";
 
 export default function PublicIntakeFormPage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params.slug || "");
 
-  const [form, setForm] = useState<PublicForm | null>(null);
-  const [loading, setLoading] = useState(true);
+  const dispatch = useAppDispatch();
+  const { data: form, isLoading: loading, error: loadError } = useGetPublicFormQuery(slug);
   const [submitting, setSubmitting] = useState(false);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [priority, setPriority] = useState("MEDIUM");
+  const [pickedPriority, setPriority] = useState("");
+  const priority = pickedPriority || form?.defaultPriority || "MEDIUM";
   const [submitterName, setSubmitterName] = useState("");
   const [submitterEmail, setSubmitterEmail] = useState("");
   const [extra, setExtra] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    fetch(`/api/forms/public/${slug}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.form) {
-          setForm(d.form);
-          setPriority(d.form.defaultPriority);
-        }
-      })
-      .finally(() => setLoading(false));
-  }, [slug]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/forms/public/${slug}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description,
-          priority,
-          submitterName,
-          submitterEmail,
-          extra,
-        }),
-      });
-      const d = await res.json();
-      if (!res.ok) {
-        setError(d.error || "Could not submit form");
-        return;
-      }
-      setCreatedKey(d.ticketKey);
+      // `track: false`: the error shows in this form, not as a toast
+      const { ticketKey } = await dispatch(
+        workspaceApi.endpoints.submitPublicForm.initiate(
+          { slug, title, description, priority, submitterName, submitterEmail, extra },
+          { track: false }
+        )
+      ).unwrap();
+      setCreatedKey(ticketKey);
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not submit form"));
     } finally {
       setSubmitting(false);
     }
@@ -86,7 +60,7 @@ export default function PublicIntakeFormPage() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface p-6 text-center">
         <PyTicketLogo />
-        <p className="text-base font-semibold text-ink">Intake form not found</p>
+        <p className="text-base font-semibold text-ink">{!loadError || isNotFound(loadError) ? "Intake form not found" : "This form couldn't be loaded"}</p>
         <Link href="/login" className="btn-secondary text-xs">Go to PyTicket</Link>
       </div>
     );

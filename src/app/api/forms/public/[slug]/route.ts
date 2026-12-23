@@ -80,6 +80,10 @@ export async function POST(
     .filter(Boolean)
     .join("\n");
 
+  // A subtask needs a parent, which a form can't give it
+  const requestedType = body?.type || form.defaultType;
+  const type = requestedType === "SUBTASK" ? "TASK" : requestedType;
+
   const defaultStatus = form.project.statuses.find((s) => s.isDefault) || form.project.statuses[0];
   if (!defaultStatus) {
     return NextResponse.json({ error: "Project workflow is not configured" }, { status: 400 });
@@ -104,7 +108,7 @@ export async function POST(
         projectId: form.projectId,
         title: title.slice(0, 200),
         description,
-        type: body?.type || form.defaultType,
+        type,
         priority: body?.priority || form.defaultPriority,
         statusId: defaultStatus.id,
         reporterId: form.project.leadId,

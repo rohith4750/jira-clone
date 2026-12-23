@@ -1,87 +1,27 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useParams } from "next/navigation";
 import { ChevronDown, ChevronRight, Loader2, Plus, Zap } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useGetEpicsQuery, useGetProjectQuery } from "@/api/services/projects-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
+import { MissingRecord } from "@/components/ui/LoadError";
 import { Avatar, StatusPill, StoryPointsBadge, TypeIcon } from "@/components/ui/Badges";
-import type { SafeUser, WorkflowStatusDTO } from "@/types";
-
-interface EpicNode {
-  id: string;
-  key: string;
-  title: string;
-  description: string;
-  status: WorkflowStatusDTO;
-  assignee: SafeUser | null;
-  release: { id: string; name: string } | null;
-  stats: {
-    totalStories: number;
-    doneStories: number;
-    totalPoints: number;
-    donePoints: number;
-    progressPct: number;
-  };
-  epicKids: Array<{
-    id: string;
-    key: string;
-    title: string;
-    type: "STORY" | "TASK" | "BUG" | "EPIC" | "SUBTASK";
-    storyPoints: number | null;
-    status: WorkflowStatusDTO;
-    assignee: SafeUser | null;
-    sprint: { id: string; name: string } | null;
-    subtasks: Array<{
-      id: string;
-      key: string;
-      title: string;
-      status: WorkflowStatusDTO;
-      assignee: SafeUser | null;
-    }>;
-  }>;
-}
 
 export default function EpicsPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user, openTicket, openCreateTicket, ticketRefreshToken } = useApp();
+  const { user } = useCurrentUser();
+  const { openTicket, openCreateTicket } = useAppActions();
 
-  const [project, setProject] = useState<{ id: string; key: string; name: string; color: string; description: string } | null>(null);
-  const [epics, setEpics] = useState<EpicNode[]>([]);
+  const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
+  const { currentData: epics = [], isLoading: epicsLoading } = useGetEpicsQuery(projectKey);
+  const loading = (projectFetching && !project) || epicsLoading;
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(true);
 
   const canEdit = user && user.role !== "VIEWER";
-
-  const loadData = useCallback(async () => {
-    try {
-      const [pRes, eRes] = await Promise.all([
-        fetch(`/api/projects/${projectKey}`, { cache: "no-store" }),
-        fetch(`/api/projects/${projectKey}/epics`, { cache: "no-store" }),
-      ]);
-      if (pRes.ok) {
-        const pd = await pRes.json();
-        setProject(pd.project);
-      }
-      if (eRes.ok) {
-        const ed = await eRes.json();
-        const list: EpicNode[] = ed.epics || [];
-        setEpics(list);
-        setExpanded((prev) => {
-          const next = { ...prev };
-          for (const e of list) if (next[e.id] === undefined) next[e.id] = true;
-          return next;
-        });
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectKey]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData, ticketRefreshToken]);
 
   if (loading) {
     return (
@@ -90,7 +30,7 @@ export default function EpicsPage() {
       </div>
     );
   }
-  if (!project) return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
+  if (!project) return <MissingRecord what="Project" error={projectError} />;
 
   return (
     <div className="flex flex-col min-h-full">
@@ -114,7 +54,7 @@ export default function EpicsPage() {
 
       <div className="mx-auto w-full max-w-6xl space-y-5 p-5 lg:p-6">
         {epics.map((epic) => {
-          const isOpen = Boolean(expanded[epic.id]);
+          const isOpen = expanded[epic.id] ?? true;
           return (
             <section key={epic.id} className="card overflow-hidden">
               <div className="p-4 sm:p-5 bg-surface-elevated">

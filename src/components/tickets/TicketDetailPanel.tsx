@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Box, MenuItem, TextField, Typography } from "@mui/material";
 import type { TicketPriority, TicketType } from "@prisma/client";
@@ -29,21 +29,48 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { skipToken } from "@reduxjs/toolkit/query";
+import { isNotFound } from "@/api/errors";
+import { useGetProjectQuery } from "@/api/services/projects-api";
+import {
+  useAddAttachmentMutation,
+  useAddCommentMutation,
+  useAddGithubLinkMutation,
+  useAddLinkMutation,
+  useAddWorklogMutation,
+  useCreateTicketMutation,
+  useDeleteAttachmentMutation,
+  useDeleteLinkMutation,
+  useDeleteTicketMutation,
+  useGetReactionsQuery,
+  useGetTicketQuery,
+  useGetTicketsQuery,
+  useGetWatchQuery,
+  useGetWorklogsQuery,
+  useToggleReactionMutation,
+  useToggleWatchMutation,
+  useUpdateTicketMutation,
+} from "@/api/services/tickets-api";
+import { useGetUsersQuery } from "@/api/services/workspace-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import {
   Avatar,
+  AvatarStack,
   BlockedBadge,
   PriorityIcon,
   SlaBadge,
   StatusPill,
   TypeIcon,
 } from "@/components/ui/Badges";
+import { LoadingButton } from "@/components/ui/LoadingButton";
+import { useBusy } from "@/hooks/useBusy";
 import { formatDuration } from "@/lib/sla";
 import { MultiAssigneeSelect } from "@/components/tickets/MultiAssigneeSelect";
+import { LabelSelect } from "@/components/tickets/LabelSelect";
 import { PyDatePicker } from "@/components/ui/PyDatePicker";
 import { LINK_TYPE_META, STORY_POINT_OPTIONS } from "@/lib/constants";
 import { cn, formatFileSize, formatRelativeTime, formatShortDate } from "@/lib/utils";
-import type { ReleaseDTO, SafeUser, SprintDTO, TicketCardDTO, TicketDetailDTO, WorkflowStatusDTO } from "@/types";
+import type { SafeUser, TicketDetailDTO } from "@/types";
 
 export function TicketDetailPanel({
   ticketKey,
@@ -58,14 +85,44 @@ export function TicketDetailPanel({
   maximized?: boolean;
   onToggleMaximize?: () => void;
 }) {
-  const { user, toast, openTicket, triggerTicketRefresh, ticketRefreshToken } = useApp();
-  const [ticket, setTicket] = useState<TicketDetailDTO | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [statuses, setStatuses] = useState<WorkflowStatusDTO[]>([]);
-  const [sprints, setSprints] = useState<SprintDTO[]>([]);
-  const [releases, setReleases] = useState<ReleaseDTO[]>([]);
-  const [epics, setEpics] = useState<TicketCardDTO[]>([]);
-  const [users, setUsers] = useState<SafeUser[]>([]);
+  const { user } = useCurrentUser();
+  const { toast, openTicket } = useAppActions();
+  const { run, submit, isBusy } = useBusy();
+
+  const { currentData, isFetching, error: loadError } = useGetTicketQuery(ticketKey);
+  // A failed background refresh keeps the ticket on screen, unless it is gone
+  const ticket = isNotFound(loadError) ? null : currentData ?? null;
+  const loading = isFetching && !currentData;
+
+  const projectKey = ticket?.project?.key;
+  const { currentData: project } = useGetProjectQuery(projectKey ?? skipToken);
+  const statuses = project?.statuses ?? [];
+  const sprints = project?.sprints ?? [];
+  const releases = project?.releases ?? [];
+  const labels = project?.labels ?? [];
+  const { currentData: epics = [] } = useGetTicketsQuery(projectKey ? { projectKey, type: "EPIC" } : skipToken);
+  const { data: users = [] } = useGetUsersQuery();
+  const { currentData: watch } = useGetWatchQuery(ticketKey);
+  const { currentData: worklogs } = useGetWorklogsQuery(ticketKey);
+  const { currentData: reactions = [] } = useGetReactionsQuery(ticketKey);
+  const watching = watch?.watching ?? false;
+  const watcherCount = watch?.watchers?.length ?? 0;
+  const workLogs = worklogs?.workLogs ?? [];
+  const totalMinutes = worklogs?.totalMinutes ?? 0;
+
+  const [updateTicket] = useUpdateTicketMutation();
+  const [pendingSaves, setPendingSaves] = useState(0);
+  const [createTicket] = useCreateTicketMutation();
+  const [deleteTicket] = useDeleteTicketMutation();
+  const [addLink] = useAddLinkMutation();
+  const [deleteLink] = useDeleteLinkMutation();
+  const [addGithubLink] = useAddGithubLinkMutation();
+  const [addComment, { isLoading: postingComment }] = useAddCommentMutation();
+  const [addAttachment, { isLoading: uploading }] = useAddAttachmentMutation();
+  const [deleteAttachment] = useDeleteAttachmentMutation();
+  const [toggleWatch] = useToggleWatchMutation();
+  const [addWorklog] = useAddWorklogMutation();
+  const [toggleReaction] = useToggleReactionMutation();
 
   // Inline edits
   const [editingTitle, setEditingTitle] = useState(false);
@@ -76,6 +133,8 @@ export function TicketDetailPanel({
   // Subtasks
   const [addingSubtask, setAddingSubtask] = useState(false);
   const [subtaskTitle, setSubtaskTitle] = useState("");
+  const [subtaskAssigneeIds, setSubtaskAssigneeIds] = useState<string[]>([]);
+  const [subtaskLabelIds, setSubtaskLabelIds] = useState<string[]>([]);
 
   // Links
   const [addingLink, setAddingLink] = useState(false);
@@ -94,107 +153,33 @@ export function TicketDetailPanel({
   const [activeTab, setActiveTab] = useState<"comments" | "history">("comments");
   const [commentDraft, setCommentDraft] = useState("");
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [postingComment, setPostingComment] = useState(false);
 
   // Attachments
-  const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Watchers, Time Tracking & Comment Reactions
-  const [watching, setWatching] = useState(false);
-  const [watcherCount, setWatcherCount] = useState(0);
-  const [workLogs, setWorkLogs] = useState<Array<{ id: string; minutes: number; description: string; loggedAt: string; userName: string; userColor: string }>>([]);
-  const [totalMinutes, setTotalMinutes] = useState(0);
+  // Time tracking
   const [logHours, setLogHours] = useState("");
   const [logNote, setLogNote] = useState("");
-  const [reactions, setReactions] = useState<Array<{ commentId: string; emoji: string; userId: string }>>([]);
-
-  const loadExtras = useCallback(async (key: string) => {
-    const [wRes, wlRes, rRes] = await Promise.all([
-      fetch(`/api/tickets/${key}/watch`).catch(() => null),
-      fetch(`/api/tickets/${key}/worklogs`).catch(() => null),
-      fetch(`/api/tickets/${key}/reactions`).catch(() => null),
-    ]);
-    if (wRes?.ok) {
-      const wd = await wRes.json();
-      setWatching(Boolean(wd.watching));
-      setWatcherCount(wd.watchers?.length ?? 0);
-    }
-    if (wlRes?.ok) {
-      const wld = await wlRes.json();
-      setWorkLogs(wld.workLogs || []);
-      setTotalMinutes(wld.totalMinutes ?? 0);
-    }
-    if (rRes?.ok) {
-      const rd = await rRes.json();
-      setReactions(rd.reactions || []);
-    }
-  }, []);
 
   const canEdit = user && user.role !== "VIEWER";
   const canDelete = user && (user.role === "ADMIN" || user.role === "MANAGER");
 
-  const loadTicket = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/tickets/${ticketKey}`, { cache: "no-store" });
-      if (!res.ok) {
-        setTicket(null);
-        return;
-      }
-      const data = await res.json();
-      setTicket(data.ticket);
-      setTitleDraft(data.ticket.title);
-      setDescDraft(data.ticket.description || "");
-      loadExtras(data.ticket.key);
-
-      // Load project metadata for dropdowns
-      const pKey = data.ticket.project?.key;
-      if (pKey) {
-        const [pRes, uRes, epRes] = await Promise.all([
-          fetch(`/api/projects/${pKey}`),
-          fetch(`/api/users`),
-          fetch(`/api/tickets?projectKey=${pKey}&type=EPIC`),
-        ]);
-        if (pRes.ok) {
-          const pd = await pRes.json();
-          setStatuses(pd.project?.statuses || []);
-          setSprints(pd.project?.sprints || []);
-          setReleases(pd.project?.releases || []);
-        }
-        if (uRes.ok) {
-          const ud = await uRes.json();
-          setUsers(ud.users || []);
-        }
-        if (epRes.ok) {
-          const ed = await epRes.json();
-          setEpics(ed.tickets || []);
-        }
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [ticketKey]);
-
+  // Keep drafts in sync, without overwriting text that is being edited
   useEffect(() => {
-    loadTicket();
-  }, [loadTicket, ticketRefreshToken]);
+    if (ticket && !editingTitle) setTitleDraft(ticket.title);
+  }, [ticket, editingTitle]);
+  useEffect(() => {
+    if (ticket && !editingDesc) setDescDraft(ticket.description || "");
+  }, [ticket, editingDesc]);
 
-  async function patchTicket(patch: Record<string, unknown>, successMsg?: string) {
-    if (!ticket) return;
-    const res = await fetch(`/api/tickets/${ticket.key}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      toast(data.error || "Update failed", "error");
-      return;
-    }
-    if (successMsg) toast(successMsg, "success");
-    await loadTicket();
-    triggerTicketRefresh();
+  async function patchTicket(patch: Record<string, unknown>, successMsg?: string): Promise<boolean> {
+    if (!ticket) return false;
+    setPendingSaves((n) => n + 1);
+    const { error } = await updateTicket({ key: ticket.key, patch });
+    setPendingSaves((n) => n - 1);
+    if (error) return false;
+    if (successMsg) toast(successMsg);
+    return true;
   }
 
   async function handleSaveTitle() {
@@ -207,36 +192,32 @@ export function TicketDetailPanel({
   }
 
   async function handleSaveDesc() {
-    setEditingDesc(false);
-    if (!ticket || descDraft === ticket.description) return;
-    await patchTicket({ description: descDraft }, "Description saved");
+    if (!ticket || descDraft === ticket.description) {
+      setEditingDesc(false);
+      return;
+    }
+    // Stay in edit mode if the save fails, so the text is not lost
+    if (await patchTicket({ description: descDraft }, "Description saved")) setEditingDesc(false);
   }
 
   async function handleAddSubtask(e: React.FormEvent) {
     e.preventDefault();
     if (!ticket || !subtaskTitle.trim()) return;
-    const res = await fetch("/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        projectId: ticket.projectId,
-        parentId: ticket.id,
-        sprintId: ticket.sprintId,
-        type: "SUBTASK",
-        priority: ticket.priority,
-        title: subtaskTitle.trim(),
-      }),
+    const { error } = await createTicket({
+      projectId: ticket.projectId,
+      parentId: ticket.id,
+      type: "SUBTASK",
+      priority: ticket.priority,
+      title: subtaskTitle.trim(),
+      assigneeIds: subtaskAssigneeIds,
+      labelIds: subtaskLabelIds,
     });
-    if (res.ok) {
-      setSubtaskTitle("");
-      setAddingSubtask(false);
-      toast("Subtask added");
-      await loadTicket();
-      triggerTicketRefresh();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed to add subtask", "error");
-    }
+    if (error) return;
+    setSubtaskTitle("");
+    setSubtaskAssigneeIds([]);
+    setSubtaskLabelIds([]);
+    setAddingSubtask(false);
+    toast("Subtask added");
   }
 
   async function toggleSubtaskDone(sub: TicketDetailDTO["subtasks"][number]) {
@@ -244,79 +225,49 @@ export function TicketDetailPanel({
     const todoStatus = statuses.find((s) => s.category === "TODO") || statuses[0];
     if (!doneStatus || !todoStatus) return;
     const targetStatusId = sub.status.category === "DONE" ? todoStatus.id : doneStatus.id;
-    const res = await fetch(`/api/tickets/${sub.key}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ statusId: targetStatusId }),
-    });
-    if (res.ok) {
-      await loadTicket();
-      triggerTicketRefresh();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Could not update subtask", "error");
-    }
+    await updateTicket({ key: sub.key, patch: { statusId: targetStatusId } });
   }
 
   async function handleAddLink(e: React.FormEvent) {
     e.preventDefault();
     if (!ticket || !linkTargetKey.trim()) return;
-    const res = await fetch(`/api/tickets/${ticket.key}/links`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetTicketKey: linkTargetKey.trim().toUpperCase(), type: linkType }),
+    const { error } = await addLink({
+      key: ticket.key,
+      targetTicketKey: linkTargetKey.trim().toUpperCase(),
+      type: linkType,
     });
-    const d = await res.json();
-    if (!res.ok) {
-      toast(d.error || "Failed to link ticket", "error");
-      return;
-    }
+    if (error) return;
     setLinkTargetKey("");
     setAddingLink(false);
     toast("Ticket link created");
-    await loadTicket();
-    triggerTicketRefresh();
   }
 
   async function handleDeleteLink(id: string) {
     if (!ticket) return;
-    const res = await fetch(`/api/tickets/${ticket.key}/links?id=${id}`, { method: "DELETE" });
-    if (res.ok) {
-      toast("Link removed");
-      await loadTicket();
-      triggerTicketRefresh();
-    }
+    const { error } = await deleteLink({ key: ticket.key, id });
+    if (!error) toast("Link removed");
   }
 
   async function handleAddGithub(e: React.FormEvent) {
     e.preventDefault();
     if (!ticket || !ghId.trim() || !ghTitle.trim() || !ghUrl.trim()) return;
-    const res = await fetch(`/api/tickets/${ticket.key}/github`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: ghKind,
-        externalId: ghId.trim(),
-        title: ghTitle.trim(),
-        url: ghUrl.trim(),
-        branch: ghBranch.trim() || undefined,
-        author: user?.name || "developer",
-        status: ghKind === "PR" ? "OPEN" : "COMMITTED",
-      }),
+    const { error } = await addGithubLink({
+      key: ticket.key,
+      kind: ghKind,
+      externalId: ghId.trim(),
+      title: ghTitle.trim(),
+      url: ghUrl.trim(),
+      branch: ghBranch.trim() || undefined,
+      author: user?.name || "developer",
+      status: ghKind === "PR" ? "OPEN" : "COMMITTED",
     });
-    if (res.ok) {
-      setGhId("");
-      setGhTitle("");
-      setGhUrl("");
-      setGhBranch("");
-      setAddingGithub(false);
-      toast("GitHub item linked");
-      await loadTicket();
-      triggerTicketRefresh();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Failed to link GitHub item", "error");
-    }
+    if (error) return;
+    setGhId("");
+    setGhTitle("");
+    setGhUrl("");
+    setGhBranch("");
+    setAddingGithub(false);
+    toast("GitHub item linked");
   }
 
   function handleCommentChange(value: string) {
@@ -334,70 +285,29 @@ export function TicketDetailPanel({
   async function handlePostComment(e: React.FormEvent) {
     e.preventDefault();
     if (!ticket || !commentDraft.trim()) return;
-    setPostingComment(true);
-    try {
-      const res = await fetch(`/api/tickets/${ticket.key}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body: commentDraft.trim() }),
-      });
-      if (res.ok) {
-        setCommentDraft("");
-        setMentionQuery(null);
-        toast("Comment posted");
-        await loadTicket();
-        triggerTicketRefresh();
-      } else {
-        const d = await res.json();
-        toast(d.error || "Failed to post comment", "error");
-      }
-    } finally {
-      setPostingComment(false);
-    }
+    const { error } = await addComment({ key: ticket.key, body: commentDraft.trim() });
+    if (error) return;
+    setCommentDraft("");
+    setMentionQuery(null);
+    toast("Comment posted");
   }
 
   async function handleFileUpload(file: File | undefined) {
     if (!ticket || !file) return;
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch(`/api/tickets/${ticket.key}/attachments`, {
-        method: "POST",
-        body: fd,
-      });
-      if (res.ok) {
-        toast(`Uploaded ${file.name}`);
-        await loadTicket();
-        triggerTicketRefresh();
-      } else {
-        const d = await res.json();
-        toast(d.error || "Upload failed", "error");
-      }
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
+    const { error } = await addAttachment({ key: ticket.key, file });
+    if (!error) toast(`Uploaded ${file.name}`);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   async function handleDeleteAttachment(id: string) {
-    const res = await fetch(`/api/attachments/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      toast("Attachment removed");
-      await loadTicket();
-      triggerTicketRefresh();
-    }
+    const { error } = await deleteAttachment(id);
+    if (!error) toast("Attachment removed");
   }
 
   async function handleToggleWatch() {
     if (!ticket) return;
-    const res = await fetch(`/api/tickets/${ticket.key}/watch`, { method: "POST" });
-    if (res.ok) {
-      const d = await res.json();
-      setWatching(Boolean(d.watching));
-      setWatcherCount(d.watchers?.length ?? 0);
-      toast(d.watching ? `Watching ${ticket.key}` : `Unwatched ${ticket.key}`, "info");
-    }
+    const { data } = await toggleWatch(ticket.key);
+    if (data) toast(data.watching ? `Watching ${ticket.key}` : `Unwatched ${ticket.key}`, "info");
   }
 
   async function handleLogWork(e: React.FormEvent) {
@@ -405,31 +315,16 @@ export function TicketDetailPanel({
     if (!ticket) return;
     const hrs = Number(logHours);
     if (!hrs || hrs <= 0) return;
-    const res = await fetch(`/api/tickets/${ticket.key}/worklogs`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ hours: hrs, description: logNote }),
-    });
-    if (res.ok) {
-      setLogHours("");
-      setLogNote("");
-      toast(`Logged ${hrs}h on ${ticket.key}`);
-      loadExtras(ticket.key);
-      loadTicket();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Could not log time", "error");
-    }
+    const { error } = await addWorklog({ key: ticket.key, hours: hrs, description: logNote });
+    if (error) return;
+    setLogHours("");
+    setLogNote("");
+    toast(`Logged ${hrs}h on ${ticket.key}`);
   }
 
   async function handleToggleReaction(commentId: string, emoji: string) {
     if (!ticket) return;
-    const res = await fetch(`/api/tickets/${ticket.key}/reactions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ commentId, emoji }),
-    });
-    if (res.ok) loadExtras(ticket.key);
+    await toggleReaction({ key: ticket.key, commentId, emoji });
   }
 
   async function handleCommentPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
@@ -448,15 +343,10 @@ export function TicketDetailPanel({
 
   async function handleDeleteTicket() {
     if (!ticket || !confirm(`Permanently delete ${ticket.key}?`)) return;
-    const res = await fetch(`/api/tickets/${ticket.key}`, { method: "DELETE" });
-    if (res.ok) {
-      toast(`Deleted ${ticket.key}`);
-      triggerTicketRefresh();
-      onClose?.();
-    } else {
-      const d = await res.json();
-      toast(d.error || "Delete failed", "error");
-    }
+    const { error } = await deleteTicket(ticket.key);
+    if (error) return;
+    toast(`Deleted ${ticket.key}`);
+    onClose?.();
   }
 
   if (loading) {
@@ -470,8 +360,14 @@ export function TicketDetailPanel({
   if (!ticket) {
     return (
       <div className="flex h-full min-h-[400px] flex-col items-center justify-center gap-3 p-8 text-center">
-        <p className="text-base font-semibold text-ink">Ticket not found</p>
-        <p className="text-sm text-ink-muted">It may have been deleted or moved.</p>
+        <p className="text-base font-semibold text-ink">
+          {!loadError || isNotFound(loadError) ? "Ticket not found" : "Ticket couldn't be loaded"}
+        </p>
+        <p className="text-sm text-ink-muted">
+          {!loadError || isNotFound(loadError)
+            ? "It may have been deleted or moved."
+            : "Check your connection and try again."}
+        </p>
         {onClose && (
           <button type="button" onClick={onClose} className="btn-secondary">
             Close
@@ -549,6 +445,11 @@ export function TicketDetailPanel({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {pendingSaves > 0 && (
+            <span role="status" className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+              <Loader2 size={12} className="animate-spin" /> Saving…
+            </span>
+          )}
           <button
             type="button"
             onClick={handleToggleWatch}
@@ -696,9 +597,9 @@ export function TicketDetailPanel({
                     onChange={(e) => setDescDraft(e.target.value)}
                   />
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={handleSaveDesc} className="btn-primary py-1.5 text-xs">
+                    <LoadingButton loading={isBusy("description")} onClick={() => run("description", handleSaveDesc)} className="btn-primary py-1.5 text-xs">
                       Save
-                    </button>
+                    </LoadingButton>
                     <button
                       type="button"
                       onClick={() => {
@@ -727,7 +628,7 @@ export function TicketDetailPanel({
             </div>
 
             {/* Subtasks */}
-            {ticket.type !== "SUBTASK" && (
+            {ticket.type !== "SUBTASK" && ticket.type !== "EPIC" && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -770,8 +671,8 @@ export function TicketDetailPanel({
                       >
                         <button
                           type="button"
-                          disabled={!canEdit}
-                          onClick={() => toggleSubtaskDone(sub)}
+                          disabled={!canEdit || isBusy(`subtask-${sub.id}`)}
+                          onClick={() => run(`subtask-${sub.id}`, () => toggleSubtaskDone(sub))}
                           className={cn(
                             "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition",
                             isDone
@@ -779,7 +680,11 @@ export function TicketDetailPanel({
                               : "border-border-strong hover:border-brand-500"
                           )}
                         >
-                          {isDone && <Check size={11} strokeWidth={3} />}
+                          {isBusy(`subtask-${sub.id}`) ? (
+                            <Loader2 size={11} className="animate-spin" />
+                          ) : (
+                            isDone && <Check size={11} strokeWidth={3} />
+                          )}
                         </button>
                         <button
                           type="button"
@@ -798,27 +703,64 @@ export function TicketDetailPanel({
                         >
                           {sub.title}
                         </button>
+                        {sub.labels.map(({ label }) => (
+                          <span
+                            key={label.id}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-ink-muted"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: label.color }} />
+                            {label.name}
+                          </span>
+                        ))}
                         <StatusPill name={sub.status.name} color={sub.status.color} />
-                        {sub.assignee && (
-                          <Avatar name={sub.assignee.name} color={sub.assignee.avatarColor} size="xs" />
-                        )}
+                        <AvatarStack
+                          users={
+                            sub.assignees && sub.assignees.length > 0
+                              ? sub.assignees.map((a) => a.user)
+                              : sub.assignee
+                              ? [sub.assignee]
+                              : []
+                          }
+                          size="xs"
+                          max={3}
+                        />
                       </div>
                     );
                   })}
                 </div>
 
                 {addingSubtask && (
-                  <form onSubmit={handleAddSubtask} className="flex items-center gap-2">
+                  <form onSubmit={submit("subtask", handleAddSubtask)} className="flex flex-wrap items-center gap-2">
                     <input
                       autoFocus
-                      className="input-field py-1.5 text-xs"
+                      className="input-field min-w-[180px] flex-1 py-1.5 text-xs"
                       placeholder="What needs to be done?"
                       value={subtaskTitle}
+                      disabled={isBusy("subtask")}
                       onChange={(e) => setSubtaskTitle(e.target.value)}
                     />
-                    <button type="submit" className="btn-primary py-1.5 text-xs">
+                    <div className="w-48">
+                      <MultiAssigneeSelect
+                        users={users}
+                        label=""
+                        value={subtaskAssigneeIds}
+                        onChange={setSubtaskAssigneeIds}
+                        disabled={isBusy("subtask")}
+                      />
+                    </div>
+                    <div className="w-48">
+                      <LabelSelect
+                        labels={labels}
+                        label=""
+                        value={subtaskLabelIds}
+                        onChange={setSubtaskLabelIds}
+                        disabled={isBusy("subtask")}
+                        loading={!project}
+                      />
+                    </div>
+                    <LoadingButton type="submit" loading={isBusy("subtask")} className="btn-primary py-1.5 text-xs">
                       Add
-                    </button>
+                    </LoadingButton>
                     <button
                       type="button"
                       onClick={() => setAddingSubtask(false)}
@@ -850,7 +792,7 @@ export function TicketDetailPanel({
 
               {addingLink && (
                 <form
-                  onSubmit={handleAddLink}
+                  onSubmit={submit("link", handleAddLink)}
                   className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-muted/50 p-2.5"
                 >
                   <TextField
@@ -870,9 +812,9 @@ export function TicketDetailPanel({
                     value={linkTargetKey}
                     onChange={(e) => setLinkTargetKey(e.target.value)}
                   />
-                  <button type="submit" className="btn-primary py-1.5 text-xs">
+                  <LoadingButton type="submit" loading={isBusy("link")} className="btn-primary py-1.5 text-xs">
                     Link
-                  </button>
+                  </LoadingButton>
                   <button
                     type="button"
                     onClick={() => setAddingLink(false)}
@@ -1058,7 +1000,7 @@ export function TicketDetailPanel({
 
               {addingGithub && (
                 <form
-                  onSubmit={handleAddGithub}
+                  onSubmit={submit("github", handleAddGithub)}
                   className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-muted/50 p-3 sm:grid-cols-2"
                 >
                   <TextField
@@ -1101,9 +1043,9 @@ export function TicketDetailPanel({
                     <button type="button" onClick={() => setAddingGithub(false)} className="btn-secondary py-1.5 text-xs">
                       Cancel
                     </button>
-                    <button type="submit" className="btn-primary py-1.5 text-xs">
+                    <LoadingButton type="submit" loading={isBusy("github")} className="btn-primary py-1.5 text-xs">
                       Attach
-                    </button>
+                    </LoadingButton>
                   </div>
                 </form>
               )}
@@ -1251,7 +1193,7 @@ export function TicketDetailPanel({
 
                   {/* Composer */}
                   {canEdit && (
-                    <form onSubmit={handlePostComment} className="relative space-y-2">
+                    <form onSubmit={submit("comment", handlePostComment)} className="relative space-y-2">
                       <textarea
                         rows={3}
                         className="input-field resize-y text-[13px]"
@@ -1395,7 +1337,10 @@ export function TicketDetailPanel({
                   value={ticket.type}
                   onChange={(e) => patchTicket({ type: e.target.value }, "Type updated")}
                 >
-                  {(["EPIC", "STORY", "TASK", "BUG", "SUBTASK"] as TicketType[]).map((t) => (
+                  {/* A subtask needs a parent, so new ones are added from inside their parent */}
+                  {(["EPIC", "STORY", "TASK", "BUG", "SUBTASK"] as TicketType[])
+                    .filter((t) => t !== "SUBTASK" || ticket.type === "SUBTASK")
+                    .map((t) => (
                     <MenuItem key={t} value={t}>
                       <TypeIcon type={t} size={14} />
                       <span>{t.charAt(0) + t.slice(1).toLowerCase()}</span>
@@ -1408,6 +1353,7 @@ export function TicketDetailPanel({
                 <MultiAssigneeSelect
                   users={users}
                   label=""
+                  commitOnClose
                   disabled={!canEdit}
                   value={
                     ticket.assignees && ticket.assignees.length > 0
@@ -1420,29 +1366,32 @@ export function TicketDetailPanel({
                 />
               </FieldRow>
 
-              <FieldRow label="Sprint">
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  disabled={!canEdit}
-                  value={ticket.sprintId || ""}
-                  onChange={(e) => patchTicket({ sprintId: e.target.value || null }, "Sprint updated")}
-                  slotProps={{ select: { displayEmpty: true } }}
-                >
-                  <MenuItem value="">Backlog</MenuItem>
-                  {sprints.map((s) => (
-                    <MenuItem key={s.id} value={s.id}>
-                      <span>{s.name}</span>
-                      <Typography component="span" sx={{ ml: "auto", fontSize: "0.65rem", color: "text.secondary" }}>
-                        {s.status}
-                      </Typography>
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </FieldRow>
-
               {ticket.type !== "EPIC" && (
+                <FieldRow label="Sprint">
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    disabled={!canEdit || ticket.type === "SUBTASK"}
+                    helperText={ticket.type === "SUBTASK" ? "Follows its parent ticket" : undefined}
+                    value={ticket.sprintId || ""}
+                    onChange={(e) => patchTicket({ sprintId: e.target.value || null }, "Sprint updated")}
+                    slotProps={{ select: { displayEmpty: true } }}
+                  >
+                    <MenuItem value="">Backlog</MenuItem>
+                    {sprints.map((s) => (
+                      <MenuItem key={s.id} value={s.id}>
+                        <span>{s.name}</span>
+                        <Typography component="span" sx={{ ml: "auto", fontSize: "0.65rem", color: "text.secondary" }}>
+                          {s.status}
+                        </Typography>
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </FieldRow>
+              )}
+
+              {ticket.type !== "EPIC" && ticket.type !== "SUBTASK" && (
                 <FieldRow label="Epic">
                   <TextField
                     select
@@ -1527,21 +1476,17 @@ export function TicketDetailPanel({
                 />
               </FieldRow>
 
-              {ticket.labels.length > 0 && (
-                <FieldRow label="Labels">
-                  <div className="flex flex-wrap gap-1.5">
-                    {ticket.labels.map(({ label }) => (
-                      <span
-                        key={label.id}
-                        className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-elevated px-2 py-0.5 text-[11px] font-medium"
-                      >
-                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: label.color }} />
-                        {label.name}
-                      </span>
-                    ))}
-                  </div>
-                </FieldRow>
-              )}
+              <FieldRow label="Labels">
+                <LabelSelect
+                  labels={labels}
+                  label=""
+                  commitOnClose
+                  disabled={!canEdit}
+                  loading={!project}
+                  value={ticket.labels.map(({ label }) => label.id)}
+                  onChange={(ids) => patchTicket({ labelIds: ids }, "Labels updated")}
+                />
+              </FieldRow>
 
               <div className="border-t border-border pt-3 space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -1553,7 +1498,7 @@ export function TicketDetailPanel({
                   </span>
                 </div>
                 {canEdit && (
-                  <form onSubmit={handleLogWork} className="flex items-center gap-1.5">
+                  <form onSubmit={submit("worklog", handleLogWork)} className="flex items-center gap-1.5">
                     <input
                       type="number"
                       step="0.25"
@@ -1569,9 +1514,9 @@ export function TicketDetailPanel({
                       value={logNote}
                       onChange={(e) => setLogNote(e.target.value)}
                     />
-                    <button type="submit" className="btn-secondary px-2.5 text-xs">
+                    <LoadingButton type="submit" loading={isBusy("worklog")} className="btn-secondary px-2.5 text-xs">
                       Log
-                    </button>
+                    </LoadingButton>
                   </form>
                 )}
                 {workLogs.length > 0 && (

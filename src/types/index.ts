@@ -131,6 +131,8 @@ export interface TicketDetailDTO extends TicketCardDTO {
     storyPoints: number | null;
     status: WorkflowStatusDTO;
     assignee: SafeUser | null;
+    assignees?: Array<{ user: SafeUser }>;
+    labels: Array<{ label: LabelDTO }>;
   }>;
   outgoingLinks: Array<{
     id: string;

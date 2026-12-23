@@ -1,39 +1,28 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { Copy, ExternalLink, Inbox, Loader2, Plus, Trash2 } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useAddIntakeFormMutation, useDeleteIntakeFormMutation, useGetProjectQuery } from "@/api/services/projects-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
+import { MissingRecord } from "@/components/ui/LoadError";
+import { LoadingButton } from "@/components/ui/LoadingButton";
+import { useBusy } from "@/hooks/useBusy";
 import { Modal } from "@/components/ui/Modal";
-
-interface IntakeFormItem {
-  id: string;
-  slug: string;
-  title: string;
-  description: string;
-  defaultType: string;
-  defaultPriority: string;
-  enabled: boolean;
-  submissionsCount: number;
-}
 
 export default function ProjectFormsPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user, toast } = useApp();
+  const { user } = useCurrentUser();
+  const { toast } = useAppActions();
 
-  const [project, setProject] = useState<{
-    id: string;
-    key: string;
-    name: string;
-    color: string;
-    description: string;
-    intakeForms: IntakeFormItem[];
-  } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { currentData: project, isFetching, error: projectError } = useGetProjectQuery(projectKey);
+  const loading = isFetching && !project;
+  const [addForm] = useAddIntakeFormMutation();
+  const [deleteForm] = useDeleteIntakeFormMutation();
   const [modalOpen, setModalOpen] = useState(false);
 
   const [title, setTitle] = useState("");
@@ -41,47 +30,28 @@ export default function ProjectFormsPage() {
   const [defaultType, setDefaultType] = useState("BUG");
   const [defaultPriority, setDefaultPriority] = useState("MEDIUM");
 
+  const { run, submit, isBusy } = useBusy();
+
   const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
-
-  const loadData = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/projects/${projectKey}`, { cache: "no-store" });
-      if (res.ok) {
-        const d = await res.json();
-        setProject(d.project);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [projectKey]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch(`/api/projects/${projectKey}/forms`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        description,
-        defaultType,
-        defaultPriority,
-        fieldsJson: JSON.stringify([
-          { name: "steps", label: "Steps to Reproduce", type: "textarea", required: false },
-          { name: "environment", label: "Environment", type: "text", required: false },
-        ]),
-      }),
+    const { error } = await addForm({
+      projectKey,
+      title,
+      description,
+      defaultType,
+      defaultPriority,
+      fieldsJson: JSON.stringify([
+        { name: "steps", label: "Steps to Reproduce", type: "textarea", required: false },
+        { name: "environment", label: "Environment", type: "text", required: false },
+      ]),
     });
-    if (res.ok) {
-      toast("Intake form created!");
-      setModalOpen(false);
-      setTitle("");
-      setDescription("");
-      loadData();
-    }
+    if (error) return;
+    toast("Intake form created!");
+    setModalOpen(false);
+    setTitle("");
+    setDescription("");
   }
 
   if (loading) {
@@ -91,7 +61,7 @@ export default function ProjectFormsPage() {
       </div>
     );
   }
-  if (!project) return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
+  if (!project) return <MissingRecord what="Project" error={projectError} />;
 
   return (
     <div className="flex flex-col min-h-full">
@@ -135,17 +105,18 @@ export default function ProjectFormsPage() {
                     </div>
                   </div>
                   {canManage && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await fetch(`/api/projects/${projectKey}/forms?id=${form.id}`, { method: "DELETE" });
-                        toast("Form deleted");
-                        loadData();
-                      }}
+                    <LoadingButton
+                      loading={isBusy(`delete-${form.id}`)}
+                      icon={<Trash2 size={14} />}
+                      aria-label="Delete form"
+                      onClick={() =>
+                        run(`delete-${form.id}`, async () => {
+                          const { error } = await deleteForm({ projectKey, id: form.id });
+                          if (!error) toast("Form deleted");
+                        })
+                      }
                       className="text-ink-muted hover:text-red-600"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    />
                   )}
                 </div>
 
@@ -178,7 +149,7 @@ export default function ProjectFormsPage() {
       </div>
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Create Intake Form">
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={submit("create", handleCreate)} className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-ink-secondary">Form Title *</label>
             <input required className="input-field" placeholder="Customer Bug Report" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -216,7 +187,7 @@ export default function ProjectFormsPage() {
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">Create Form</button>
+            <LoadingButton type="submit" loading={isBusy("create")} className="btn-primary">Create Form</LoadingButton>
           </div>
         </form>
       </Modal>

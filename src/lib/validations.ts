@@ -24,7 +24,8 @@ export const createUserSchema = z.object({
 });
 
 export const updateUserSchema = z.object({
-  name: z.string().min(2).max(80).optional(),
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(80).optional(),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address").optional(),
   role: z.enum(["ADMIN", "MANAGER", "MEMBER", "VIEWER"]).optional(),
   title: z.string().max(80).optional(),
   department: z.string().max(80).optional(),
@@ -188,7 +189,7 @@ export const createAutomationSchema = z.object({
 export const createFormSchema = z.object({
   title: z.string().min(2).max(100),
   description: z.string().max(500).optional().default(""),
-  defaultType: z.enum(["EPIC", "STORY", "TASK", "BUG", "SUBTASK"]).default("BUG"),
+  defaultType: z.enum(["EPIC", "STORY", "TASK", "BUG"]).default("BUG"),
   defaultPriority: z.enum(["CRITICAL", "HIGH", "MEDIUM", "LOW"]).default("MEDIUM"),
   fieldsJson: z.string().optional(),
   enabled: z.boolean().optional().default(true),

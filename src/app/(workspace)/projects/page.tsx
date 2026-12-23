@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   Box,
@@ -17,16 +17,17 @@ import {
   Typography,
 } from "@mui/material";
 import { AlertOctagon, ArrowRight, Kanban, ListTodo, Plus, Settings } from "lucide-react";
-import { useApp } from "@/components/providers/AppProvider";
+import { useCreateProjectMutation, useGetProjectsQuery } from "@/api/services/projects-api";
+import { useAppActions, useCurrentUser } from "@/store/hooks";
 import { Avatar } from "@/components/ui/Badges";
 import { Modal } from "@/components/ui/Modal";
 import { DEFAULT_WORKFLOW_PRESETS, PROJECT_COLORS } from "@/lib/constants";
-import type { ProjectSummaryDTO } from "@/types";
 
 export default function ProjectsPage() {
-  const { user, toast } = useApp();
-  const [projects, setProjects] = useState<ProjectSummaryDTO[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useCurrentUser();
+  const { toast } = useAppActions();
+  const { data: projects = [], isLoading: loading } = useGetProjectsQuery({});
+  const [createProject, { isLoading: creating }] = useCreateProjectMutation();
   const [modalOpen, setModalOpen] = useState(false);
 
   const [name, setName] = useState("");
@@ -34,26 +35,8 @@ export default function ProjectsPage() {
   const [description, setDescription] = useState("");
   const [color, setColor] = useState(PROJECT_COLORS[0]);
   const [preset, setPreset] = useState<"pyticket" | "kanban" | "product">("pyticket");
-  const [creating, setCreating] = useState(false);
 
   const canCreate = user?.role === "ADMIN" || user?.role === "MANAGER";
-
-  const loadProjects = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/projects", { cache: "no-store" });
-      if (res.ok) {
-        const d = await res.json();
-        setProjects(d.projects || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadProjects();
-  }, [loadProjects]);
 
   function handleNameChange(val: string) {
     setName(val);
@@ -72,27 +55,13 @@ export default function ProjectsPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    setCreating(true);
-    try {
-      const res = await fetch("/api/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, key: key.toUpperCase(), description, color, preset }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast(data.error || "Could not create project", "error");
-        return;
-      }
-      toast(`Project ${data.project.name} created!`);
-      setModalOpen(false);
-      setName("");
-      setKey("");
-      setDescription("");
-      loadProjects();
-    } finally {
-      setCreating(false);
-    }
+    const { data: project } = await createProject({ name, key: key.toUpperCase(), description, color, preset });
+    if (!project) return;
+    toast(`Project ${project.name} created!`);
+    setModalOpen(false);
+    setName("");
+    setKey("");
+    setDescription("");
   }
 
   return (

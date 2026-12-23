@@ -15,7 +15,9 @@ import {
 } from "@mui/material";
 import { ArrowRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { PyTicketLogo } from "@/components/ui/Logo";
-import { useApp } from "@/components/providers/AppProvider";
+import { getErrorMessage } from "@/api/errors";
+import { useAuthActions } from "@/hooks/useAuthActions";
+import { useAppActions } from "@/store/hooks";
 
 export default function LoginPage() {
   return (
@@ -31,10 +33,22 @@ export default function LoginPage() {
   );
 }
 
+/** Only paths on this site, so a crafted link can't send people elsewhere after sign-in. */
+function safeNextPath(next: string | null) {
+  try {
+    const url = new URL(next || "/", window.location.origin);
+    const path = url.pathname + url.search + url.hash;
+    return url.origin === window.location.origin && !path.startsWith("//") ? path : "/";
+  } catch {
+    return "/";
+  }
+}
+
 function LoginContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const { refreshMe, toast } = useApp();
+  const { login } = useAuthActions();
+  const { toast } = useAppActions();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -46,22 +60,12 @@ function LoginContent() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Sign in failed");
-        return;
-      }
-      await refreshMe();
-      toast(`Welcome back, ${data.user.name}!`);
-      router.push(params.get("next") || "/");
+      const { user } = await login({ email, password });
+      toast(`Welcome back, ${user.name}!`);
+      router.push(safeNextPath(params.get("next")));
       router.refresh();
-    } catch {
-      setError("Network error. Make sure the server and PostgreSQL database are running.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to sign in. Make sure the server and PostgreSQL database are running."));
     } finally {
       setLoading(false);
     }

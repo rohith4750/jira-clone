@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { requireApiAuth } from "@/lib/auth";
 import { completeSprintSchema } from "@/lib/validations";
 import { captureSprintSnapshot, dispatchSlackEvent, logActivity } from "@/lib/ticket-events";
+import { moveToSprint } from "@/lib/ticket-hierarchy";
 
 export async function POST(
   req: NextRequest,
@@ -15,7 +16,9 @@ export async function POST(
   const sprint = await prisma.sprint.findUnique({
     where: { id },
     include: {
+      // Subtasks follow their parent, so only the parents are counted and moved
       tickets: {
+        where: { type: { not: "SUBTASK" } },
         include: { status: { select: { category: true } } },
       },
     },
@@ -57,12 +60,7 @@ export async function POST(
   }
 
   await prisma.$transaction(async (tx) => {
-    if (unfinishedIds.length > 0) {
-      await tx.ticket.updateMany({
-        where: { id: { in: unfinishedIds } },
-        data: { sprintId: destinationSprintId },
-      });
-    }
+    await moveToSprint(tx, unfinishedIds, destinationSprintId);
     await tx.sprint.update({
       where: { id: sprint.id },
       data: {
