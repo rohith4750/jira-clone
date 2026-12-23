@@ -53,7 +53,7 @@ export default function ReleasesPage() {
   }
 
   async function handleShipRelease(r: ReleaseWithTickets) {
-    if (!confirm(`Mark ${r.name} as Released? This posts a Slack announcement if enabled.`)) return;
+    if (!confirm(`Mark ${r.name} as Released?`)) return;
     const { error } = await updateRelease({ id: r.id, status: "RELEASED" });
     if (!error) toast(`🎉 ${r.name} shipped!`);
   }

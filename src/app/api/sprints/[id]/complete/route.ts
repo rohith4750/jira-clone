@@ -3,7 +3,7 @@ import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { denyUnlessProjectRole } from "@/backend/project-access";
 import { completeSprintSchema } from "@/backend/validations";
-import { captureSprintSnapshot, dispatchSlackEvent, logActivity } from "@/backend/ticket-events";
+import { captureSprintSnapshot, logActivity } from "@/backend/ticket-events";
 import { moveToSprint } from "@/backend/ticket-hierarchy";
 
 export async function POST(
@@ -81,12 +81,6 @@ export async function POST(
     field: "sprint",
     oldValue: sprint.name,
     newValue: `${unfinishedIds.length} unfinished moved to ${destinationLabel}`,
-  });
-
-  await dispatchSlackEvent({
-    projectId: sprint.projectId,
-    event: "STATUS_CHANGED",
-    message: `🏁 Sprint *${sprint.name}* completed! ${sprint.tickets.length - unfinishedIds.length} tickets done, ${unfinishedIds.length} moved to *${destinationLabel}*.`,
   });
 
   return NextResponse.json({

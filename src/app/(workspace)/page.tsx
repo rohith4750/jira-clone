@@ -18,6 +18,7 @@ import {
 import { useGetDashboardQuery } from "@/frontend/api/services/workspace-api";
 import { useAppActions, useCanCreateTickets, useCurrentUser } from "@/frontend/store/hooks";
 import { PriorityBreakdown, StatusBreakdown, TicketFlow } from "@/frontend/components/dashboard/OverviewCharts";
+import { BarList, RecentSummary } from "@/frontend/components/dashboard/MetricParts";
 import { EmptyPanel, Panel } from "@/frontend/components/dashboard/Panel";
 import {
   Avatar,
@@ -109,6 +110,18 @@ function Overview({ data }: { data: DashboardData }) {
         </Panel>
         <Panel title="Open by priority">
           <PriorityBreakdown counts={data.openByPriority} unassigned={stats.unassignedTickets} />
+        </Panel>
+      </Box>
+
+      <Box sx={THREE_COLUMNS}>
+        <Panel title="Last 30 days">
+          <RecentSummary recent={data.recent} />
+        </Panel>
+        <Panel title="Age of open tickets" subtitle="Since they were created">
+          <BarList rows={data.openAges} empty="There are no open tickets." />
+        </Panel>
+        <Panel title="Open tickets per person" subtitle="Busiest first">
+          <BarList rows={data.openByPerson} hrefFor={(row) => `/search?assigneeId=${row.id}&open=true`} empty="No open ticket is assigned to anyone." />
         </Panel>
       </Box>
 
@@ -387,7 +400,7 @@ function OverviewSkeleton() {
         ))}
       </Box>
       <Box sx={THREE_COLUMNS}>
-        {Array.from({ length: 3 }, (_, i) => (
+        {Array.from({ length: 6 }, (_, i) => (
           <Skeleton key={i} variant="rounded" height={260} />
         ))}
       </Box>

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eachDayOfInterval, format } from "date-fns";
+import { eachDayOfInterval, format, subDays } from "date-fns";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
+import { getOpenAges, getRecentMetrics } from "@/backend/metrics";
 import { computeBlockedInfo } from "@/backend/ticket-events";
+import { PRIORITY_META, TYPE_META } from "@/shared/constants";
 import { csvEscape } from "@/shared/utils";
 
 export async function GET(req: NextRequest) {
@@ -30,7 +32,13 @@ export async function GET(req: NextRequest) {
       velocity: [],
       workload: [],
       statusBreakdown: [],
-      priorityBreakdown: [],
+      openByPriority: [],
+      openByType: [],
+      openAges: [],
+      loggedByPerson: [],
+      recent: (await getRecentMetrics([])).recent,
+      flow: { created: [], completed: [] },
+      openDueDates: [],
       summary: { total: 0, done: 0, open: 0, blocked: 0, totalPoints: 0, donePoints: 0, completionRate: 0 },
     });
   }
@@ -204,14 +212,20 @@ export async function GET(req: NextRequest) {
   }
   const statusBreakdown = Array.from(statusMap.values()).sort((a, b) => a.order - b.order);
 
-  // Priority breakdown
-  const priorities = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
-  const priorityColors = { CRITICAL: "#dc2626", HIGH: "#ea580c", MEDIUM: "#d97706", LOW: "#64748b" };
-  const priorityBreakdown = priorities.map((p) => ({
-    name: p.charAt(0) + p.slice(1).toLowerCase(),
-    count: tickets.filter((t) => t.priority === p).length,
-    color: priorityColors[p],
+  const openTickets = tickets.filter((t) => t.status.category !== "DONE");
+  const openByPriority = (["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const).map((p) => ({
+    id: p,
+    label: PRIORITY_META[p].label,
+    value: openTickets.filter((t) => t.priority === p).length,
   }));
+  const openByType = (["EPIC", "STORY", "TASK", "BUG"] as const).map((type) => ({
+    id: type,
+    label: TYPE_META[type].label,
+    value: openTickets.filter((t) => t.type === type).length,
+  }));
+  const { recent, loggedByPerson } = await getRecentMetrics(tickets, activeProject.id);
+  // A little more than the 12 weeks shown, to cover every time zone
+  const flowStart = subDays(new Date(), 86);
 
   const total = tickets.length;
   const done = tickets.filter((t) => t.status.category === "DONE").length;
@@ -230,7 +244,16 @@ export async function GET(req: NextRequest) {
     velocity,
     workload,
     statusBreakdown,
-    priorityBreakdown,
+    openByPriority,
+    openByType,
+    openAges: getOpenAges(tickets),
+    loggedByPerson,
+    recent,
+    flow: {
+      created: tickets.flatMap((t) => (t.createdAt >= flowStart ? [t.createdAt] : [])),
+      completed: tickets.flatMap((t) => (t.status.category === "DONE" && t.resolvedAt && t.resolvedAt >= flowStart ? [t.resolvedAt] : [])),
+    },
+    openDueDates: openTickets.flatMap((t) => (t.dueDate ? [t.dueDate] : [])),
     summary: {
       total,
       done,

@@ -98,7 +98,7 @@ function LoginContent() {
             One workspace to plan, track, and ship every release.
           </Typography>
           <Typography sx={{ fontSize: "0.82rem", lineHeight: 1.65, color: "rgba(255,255,255,0.68)", mb: 3 }}>
-            Move tickets smoothly from To Do to Done across custom workflows, spot blocked items immediately, and connect GitHub pull requests and Slack alerts directly to your sprints.
+            Move tickets smoothly from To Do to Done across custom workflows, spot blocked items immediately, and connect GitHub pull requests directly to your sprints.
           </Typography>
 
           <Box sx={{ maxWidth: 300, mx: "auto", textAlign: "left", display: "flex", flexDirection: "column", gap: 1.25 }}>

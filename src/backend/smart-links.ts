@@ -1,6 +1,6 @@
 import type { GithubLinkStatus } from "@prisma/client";
 import prisma from "@/backend/prisma";
-import { captureSprintSnapshot, dispatchSlackEvent, logActivity, notifyFollowers, runAutomations } from "@/backend/ticket-events";
+import { captureSprintSnapshot, logActivity, notifyFollowers, runAutomations } from "@/backend/ticket-events";
 import { getProjectRole } from "@/backend/project-access";
 import type { SessionPayload } from "@/backend/auth";
 import { findBlockedMove } from "@/backend/workflow-rules";
@@ -113,11 +113,5 @@ async function moveToDone(ticket: MovableTicket, pr: LinkedPull, session: Sessio
   await runAutomations({ ...event, triggerEvent: "STATUS_CHANGED" });
   if (ticket.type === "SUBTASK") await runAutomations({ ...event, triggerEvent: "SUBTASK_COMPLETED" });
   await captureSprintSnapshot(ticket.sprintId);
-  await dispatchSlackEvent({
-    projectId,
-    event: "STATUS_CHANGED",
-    ticketId: ticket.id,
-    message: `🔄 *${ticket.key}* moved from *${ticket.status.name}* → *${done.name}*: pull request #${pr.number} was merged (${ticket.title})`,
-  });
   return { key: ticket.key, movedTo: done.name, reason: null };
 }

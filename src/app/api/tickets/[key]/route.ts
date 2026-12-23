@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse, after } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
 import { resolveCustomFields, saveCustomFields } from "@/backend/custom-fields";
@@ -12,7 +12,6 @@ import { findBlockedMove } from "@/backend/workflow-rules";
 import {
   captureSprintSnapshot,
   createNotification,
-  dispatchSlackEvent,
   logActivity,
   notifyFollowers,
   runAutomations,
@@ -461,16 +460,6 @@ export async function PATCH(
       title: `${existing.key} moved to ${newStatus.name}`,
       message: `${auth.session.name} moved "${updated.title}" from ${existing.status.name} to ${newStatus.name}.`,
     });
-
-    // Sent after the response, so saving doesn't wait on Slack
-    after(() =>
-      dispatchSlackEvent({
-        projectId: existing.projectId,
-        event: "STATUS_CHANGED",
-        ticketId: existing.id,
-        message: `🔄 *${existing.key}* moved from *${existing.status.name}* → *${newStatus.name}* by ${auth.session.name} (${updated.title})`,
-      })
-    );
 
     await runAutomations({
       projectId: existing.projectId,

@@ -34,8 +34,6 @@ export async function GET(req: NextRequest) {
         lead: p.lead,
         ticketSeq: p.ticketSeq,
         githubRepo: p.githubRepo,
-        slackChannel: p.slackChannel,
-        slackEnabled: p.slackEnabled,
         createdAt: p.createdAt.toISOString(),
         statuses: p.statuses,
         stats: {
@@ -96,8 +94,6 @@ export async function GET(req: NextRequest) {
       lead: p.lead,
       ticketSeq: p.ticketSeq,
       githubRepo: p.githubRepo,
-      slackChannel: p.slackChannel,
-      slackEnabled: p.slackEnabled,
       createdAt: p.createdAt.toISOString(),
       statuses: p.statuses,
       stats: {

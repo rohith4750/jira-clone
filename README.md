@@ -18,13 +18,13 @@ Modern, self-hosted issue tracking, agile sprints, custom workflows, analytics, 
 | **Timeline** | Project timeline of tickets, sprints, and releases with week and month zoom |
 | **Pages** | Documents for each project in a page tree, with a rich text editor, autosave, search, and protection against overwriting a teammate's edits |
 | **Calendar** | Month view of each project's tickets by due date, with sprints and releases |
-| **Releases / Versions** | Track what ships in each version (`v1.0.0`, `v1.1.0`, `v2.0.0`), status breakdown bar, ship release action with Slack announcement |
+| **Releases / Versions** | Track what ships in each version (`v1.0.0`, `v1.1.0`, `v2.0.0`), status breakdown bar, ship release action |
 | **Ticket Details Drawer & Page** | Slide-over drawer + full `/tickets/[key]` page with inline editing, subtasks, links, file attachments (safe UUID storage), labels, multiple assignees, watchers who get a ticket's updates without being assigned, comment reactions, time tracking (original estimate, logged, remaining), GitHub PR/commit links, **@mention autocomplete comments**, and full audit history |
-| **Reports & Analytics** | Live **Sprint Burndown** (ideal vs actual remaining points), **Velocity** (points per sprint), **Open Tickets per Person**, **Status Distribution** donut chart, and CSV export |
+| **Reports & Analytics** | Live **Sprint Burndown** (ideal vs actual remaining points), **Velocity** (points per sprint), **Open Tickets per Person**, **Status Distribution** donut chart, tickets created and completed per week, typical time to finish, open tickets by priority, type and age, time logged per person, and CSV export |
 | **Global Search** | `Cmd+K` / `Ctrl+K` command palette anywhere in the app + full `/search` page with faceted filters, built-in quick filters, private saved searches, and bulk edit (status, priority, assignee, sprint) |
 | **Notifications** | In-app notification inbox with unread badges, `@mention` alerts, assignment/status/blocked alerts, and SMTP email delivery with automatic retries and an Email Outbox showing each message's status |
 | **Automation Rules & Forms** | Trigger → condition → action rule engine executed live on ticket events + shareable public Intake Forms (`/forms/[slug]`) that submit tickets directly into projects |
-| **GitHub & Slack** | Signed GitHub webhook ingestion (`/api/integrations/github/webhook`) auto-linking commits & PRs matching ticket keys, plus Slack webhook dispatcher & delivery log |
+| **GitHub** | Signed GitHub webhook ingestion (`/api/integrations/github/webhook`) auto-linking commits & PRs matching ticket keys |
 
 ---
 
@@ -59,7 +59,7 @@ Requests without a valid signature are rejected. An event links only to tickets 
 PyRepo shows and reviews code that is stored on GitHub. Each project has one repository.
 1. On GitHub, create a **fine-grained personal access token** whose resource owner is your account or organization. Give it only the repositories PyRepo needs, with **Contents** and **Pull requests** set to read and write. To create repositories from PyRepo, it also needs **Administration** (read and write) and access to all repositories.
 2. Set `GITHUB_TOKEN` and `GITHUB_OWNER` (that account or organization) on the server, then restart it.
-3. Enter each project's repository in **Settings → GitHub & Slack**, or create one from PyRepo.
+3. Enter each project's repository in **Settings → GitHub**, or create one from PyRepo.
 
 GitHub records pull requests, comments, approvals and merges under the token's account, so PyRepo adds the person's name to each. PyRepo itself keeps who opened a pull request and who its reviewers are. People can't approve their own, and approvals don't block merging.
 

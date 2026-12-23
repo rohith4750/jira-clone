@@ -8,11 +8,9 @@ import {
   ArrowUp,
   Bot,
   GitBranch,
-  Hash,
   ListPlus,
   Loader2,
   Plus,
-  Send,
   Shield,
   Trash2,
   Users,
@@ -27,7 +25,6 @@ import {
   useDeleteWorkflowRuleMutation,
   useGetProjectQuery,
   useReorderStatusesMutation,
-  useTestSlackMutation,
   useToggleAutomationMutation,
   useUpdateProjectMutation,
 } from "@/frontend/api/services/projects-api";
@@ -59,7 +56,6 @@ export default function ProjectSettingsPage() {
   const [setAutomationEnabled] = useToggleAutomationMutation();
   const [deleteAutomation] = useDeleteAutomationMutation();
   const [updateProject] = useUpdateProjectMutation();
-  const [sendSlackTest] = useTestSlackMutation();
 
   const [tab, setTab] = useState<"workflow" | "fields" | "access" | "automations" | "integrations">("workflow");
 
@@ -90,10 +86,6 @@ export default function ProjectSettingsPage() {
   // Integrations form
   const [ghRepo, setGhRepo] = useState("");
   const [ghSecret, setGhSecret] = useState("");
-  const [slackEnabled, setSlackEnabled] = useState(false);
-  const [slackChannel, setSlackChannel] = useState("#pyticket-updates");
-  const [slackUrl, setSlackUrl] = useState("");
-  const [slackEvents, setSlackEvents] = useState<string[]>([]);
 
   const { run, submit, isBusy } = useBusy();
 
@@ -101,16 +93,11 @@ export default function ProjectSettingsPage() {
 
   // Fill the form from the saved settings. These values keep their identity
   // across refetches, so unsaved edits survive changes made elsewhere on the page.
-  const { id: projectId, githubRepo, slackEnabled: savedSlackEnabled, slackChannel: savedSlackChannel } = project ?? {};
-  const { slackWebhookUrl, slackEvents: savedSlackEvents } = project ?? {};
+  const { id: projectId, githubRepo } = project ?? {};
   useEffect(() => {
     if (!projectId) return;
     setGhRepo(githubRepo || "");
-    setSlackEnabled(Boolean(savedSlackEnabled));
-    setSlackChannel(savedSlackChannel || "#pyticket-updates");
-    setSlackUrl(slackWebhookUrl || "");
-    setSlackEvents(savedSlackEvents ?? []);
-  }, [projectId, githubRepo, savedSlackEnabled, savedSlackChannel, slackWebhookUrl, savedSlackEvents]);
+  }, [projectId, githubRepo]);
 
   async function addStatus(e: React.FormEvent) {
     e.preventDefault();
@@ -193,20 +180,10 @@ export default function ProjectSettingsPage() {
       githubRepo: ghRepo || null,
       // The saved secret is never sent to the browser, so blank means "keep it"
       ...(ghSecret.trim() ? { githubWebhookSecret: ghSecret.trim() } : {}),
-      slackEnabled,
-      slackChannel,
-      slackWebhookUrl: slackUrl || null,
-      slackEvents,
     });
     if (error) return;
     setGhSecret("");
     toast("Integration settings saved!");
-  }
-
-  async function testSlack() {
-    if (!project) return;
-    const { error } = await sendSlackTest({ projectId: project.id });
-    if (!error) toast("Test Slack message dispatched!");
   }
 
   if (loading) {
@@ -235,7 +212,7 @@ export default function ProjectSettingsPage() {
             { id: "fields" as const, label: "Custom Fields", icon: ListPlus },
             { id: "access" as const, label: "Access", icon: Users },
             { id: "automations" as const, label: "Automations", icon: Bot },
-            { id: "integrations" as const, label: "GitHub & Slack", icon: GitBranch },
+            { id: "integrations" as const, label: "GitHub", icon: GitBranch },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -535,7 +512,7 @@ export default function ProjectSettingsPage() {
                   <input
                     required
                     className="input-field text-xs"
-                    placeholder="Rule name (e.g., Alert Slack when bug is Critical)"
+                    placeholder="Rule name (e.g., Notify lead when bug is Critical)"
                     value={autoName}
                     onChange={(e) => setAutoName(e.target.value)}
                   />
@@ -578,7 +555,6 @@ export default function ProjectSettingsPage() {
                       onChange={(e) => setAutoActionType(e.target.value)}
                     >
                       <MenuItem value="NOTIFY_USER">Then: Notify User</MenuItem>
-                      <MenuItem value="POST_SLACK">Then: Post to Slack</MenuItem>
                       <MenuItem value="ASSIGN_USER">Then: Assign User</MenuItem>
                       <MenuItem value="SET_PRIORITY">Then: Set Priority</MenuItem>
                       <MenuItem value="MOVE_PARENT_TO_STATUS">Then: Move Parent Status</MenuItem>
@@ -609,9 +585,7 @@ export default function ProjectSettingsPage() {
                         placeholder={
                           autoActionType === "SET_PRIORITY"
                             ? "CRITICAL | HIGH | MEDIUM | LOW"
-                            : autoActionType === "MOVE_PARENT_TO_STATUS"
-                            ? "Target status name (e.g., In Review)"
-                            : "Slack message text…"
+                            : "Target status name (e.g., In Review)"
                         }
                         value={autoActionVal}
                         onChange={(e) => setAutoActionVal(e.target.value)}
@@ -629,8 +603,7 @@ export default function ProjectSettingsPage() {
 
         {/* INTEGRATIONS TAB */}
         {tab === "integrations" && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <form onSubmit={submit("save-integrations", saveIntegrations)} className="lg:col-span-7 space-y-5">
+          <form onSubmit={submit("save-integrations", saveIntegrations)} className="max-w-2xl">
               {/* GitHub Card */}
               <section className="card p-5 space-y-3">
                 <div className="flex items-center gap-2">
@@ -679,116 +652,13 @@ export default function ProjectSettingsPage() {
                   </code>
                   <p className="text-ink-muted">Set the content type to <code>application/json</code> and subscribe to <code>push</code> and <code>pull_request</code> events.</p>
                 </div>
-              </section>
-
-              {/* Slack Card */}
-              <section className="card p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Hash size={17} className="text-emerald-600" />
-                    <h2 className="text-base font-bold text-ink">Slack Notifications</h2>
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={slackEnabled}
-                      disabled={!canManage}
-                      onChange={(e) => setSlackEnabled(e.target.checked)}
-                    />
-                    Enabled
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-ink-secondary">Channel</label>
-                    <input
-                      className="input-field font-mono text-xs"
-                      value={slackChannel}
-                      onChange={(e) => setSlackChannel(e.target.value)}
-                      disabled={!canManage}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-ink-secondary">Webhook URL (optional)</label>
-                    <input
-                      className="input-field text-xs"
-                      placeholder="https://hooks.slack.com/services/..."
-                      value={slackUrl}
-                      onChange={(e) => setSlackUrl(e.target.value)}
-                      disabled={!canManage}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-3 text-xs pt-1">
-                  {["TICKET_CREATED", "STATUS_CHANGED", "BLOCKED", "RELEASED"].map((ev) => {
-                    const checked = slackEvents.includes(ev);
-                    return (
-                      <label key={ev} className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          disabled={!canManage}
-                          checked={checked}
-                          onChange={() =>
-                            setSlackEvents((curr) =>
-                              checked ? curr.filter((x) => x !== ev) : [...curr, ev]
-                            )
-                          }
-                        />
-                        {ev.replace(/_/g, " ")}
-                      </label>
-                    );
-                  })}
-                </div>
-
                 {canManage && (
-                  <div className="flex items-center gap-2 pt-2">
-                    <LoadingButton type="submit" loading={isBusy("save-integrations")} className="btn-primary text-xs">
-                      Save Settings
-                    </LoadingButton>
-                    <LoadingButton
-                      loading={isBusy("test-slack")}
-                      icon={<Send size={13} />}
-                      onClick={() => run("test-slack", testSlack)}
-                      className="btn-secondary text-xs"
-                    >
-                      Send Test Alert
-                    </LoadingButton>
-                  </div>
+                  <LoadingButton type="submit" loading={isBusy("save-integrations")} className="btn-primary text-xs">
+                    Save Settings
+                  </LoadingButton>
                 )}
               </section>
             </form>
-
-            {/* Live Slack Delivery Log */}
-            <aside className="lg:col-span-5">
-              <section className="card overflow-hidden">
-                <div className="border-b border-border px-4 py-3">
-                  <h3 className="text-sm font-semibold text-ink">Slack Activity Log</h3>
-                  <p className="text-[11px] text-ink-muted">Recent alerts dispatched for {project.key}</p>
-                </div>
-                <div className="divide-y divide-border max-h-[460px] overflow-y-auto">
-                  {project.slackLogs.map((log) => (
-                    <div key={log.id} className="px-4 py-3 text-xs space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                          {log.channel}
-                        </span>
-                        <span className="badge border-border bg-surface-muted text-[9px] uppercase text-ink-muted">
-                          {log.status}
-                        </span>
-                      </div>
-                      <p className="text-ink-secondary leading-relaxed">{log.message}</p>
-                      <p className="text-[10px] text-ink-muted">{formatRelativeTime(log.createdAt)}</p>
-                    </div>
-                  ))}
-                  {project.slackLogs.length === 0 && (
-                    <p className="p-6 text-center text-xs text-ink-muted">No Slack messages sent yet.</p>
-                  )}
-                </div>
-              </section>
-            </aside>
-          </div>
         )}
       </div>
     </div>

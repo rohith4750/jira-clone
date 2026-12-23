@@ -3,7 +3,7 @@ import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { denyUnlessProjectRole } from "@/backend/project-access";
 import { updateSprintSchema } from "@/backend/validations";
-import { captureSprintSnapshot, dispatchSlackEvent } from "@/backend/ticket-events";
+import { captureSprintSnapshot } from "@/backend/ticket-events";
 
 export async function PATCH(
   req: NextRequest,
@@ -71,11 +71,6 @@ export async function PATCH(
 
   if (starting) {
     await captureSprintSnapshot(sprint.id);
-    await dispatchSlackEvent({
-      projectId: sprint.projectId,
-      event: "STATUS_CHANGED",
-      message: `🚀 Sprint *${sprint.name}* started by ${auth.session.name}! Goal: ${sprint.goal || "Deliver sprint commitments"}`,
-    });
   }
 
   return NextResponse.json({ sprint });
