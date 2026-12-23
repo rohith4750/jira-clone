@@ -28,16 +28,18 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { useGetProjectQuery } from "@/api/services/projects-api";
-import { useCreateTicketMutation, useGetTicketsQuery, useUpdateTicketMutation } from "@/api/services/tickets-api";
-import { useGetUsersQuery } from "@/api/services/workspace-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { MissingRecord } from "@/components/ui/LoadError";
-import { MultiAssigneeSelect } from "@/components/tickets/MultiAssigneeSelect";
-import { LoadingButton } from "@/components/ui/LoadingButton";
-import { useBusy } from "@/hooks/useBusy";
-import { useLivePolling } from "@/hooks/useLivePolling";
+import { useGetProjectQuery } from "@/frontend/api/services/projects-api";
+import { useCreateTicketMutation, useGetTicketsQuery, useUpdateTicketMutation } from "@/frontend/api/services/tickets-api";
+import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { roleAtLeast } from "@/shared/roles";
+import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
+import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
+import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { MultiAssigneeSelect } from "@/frontend/components/tickets/MultiAssigneeSelect";
+import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
+import { useBusy } from "@/frontend/hooks/useBusy";
+import { useLivePolling } from "@/frontend/hooks/useLivePolling";
+import { useMoveComment } from "@/frontend/hooks/useMoveComment";
 import {
   Avatar,
   AvatarStack,
@@ -46,9 +48,9 @@ import {
   SlaBadge,
   StoryPointsBadge,
   TypeIcon,
-} from "@/components/ui/Badges";
-import { cn, formatCompactDate, isDueOverdue } from "@/lib/utils";
-import type { SafeUser, TicketCardDTO, WorkflowStatusDTO } from "@/types";
+} from "@/frontend/components/ui/Badges";
+import { cn, formatCompactDate, isDueOverdue } from "@/shared/utils";
+import type { SafeUser, TicketCardDTO, WorkflowStatusDTO } from "@/shared/types";
 
 // Stable fallbacks, so the memos below don't rerun while data loads
 const NO_TICKETS: TicketCardDTO[] = [];
@@ -66,6 +68,7 @@ export default function BoardPage() {
   const { data: users = NO_USERS } = useGetUsersQuery();
   const [updateTicket] = useUpdateTicketMutation();
   const [createTicket] = useCreateTicketMutation();
+  const { getMovePatch, moveCommentDialog } = useMoveComment(project);
   const loading = (projectFetching && !project) || ticketsLoading;
 
   // Filters
@@ -87,7 +90,7 @@ export default function BoardPage() {
   const [quickAssigneeIds, setQuickAssigneeIds] = useState<string[]>([]);
   const { submit, isBusy } = useBusy();
 
-  const canDrag = user && user.role !== "VIEWER";
+  const canDrag = roleAtLeast(project?.myRole, "MEMBER");
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -180,10 +183,13 @@ export default function BoardPage() {
 
     if (!targetStatus || targetStatus.id === ticket.statusId) return;
 
+    const patch = await getMovePatch(ticket, targetStatus.id);
+    if (!patch) return;
+
     // The card moves at once, and moves back if a workflow rule rejects it
     const { error } = await updateTicket({
       key: ticket.key,
-      patch: { statusId: targetStatus.id },
+      patch,
       optimistic: { projectKey, changes: { statusId: targetStatus.id, status: targetStatus } },
     });
     if (!error) toast(`Moved ${ticket.key} → ${targetStatus.name}`);
@@ -396,6 +402,7 @@ export default function BoardPage() {
           </DragOverlay>
         </DndContext>
       </div>
+      {moveCommentDialog}
     </div>
   );
 }

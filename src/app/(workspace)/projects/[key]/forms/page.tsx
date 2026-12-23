@@ -5,18 +5,18 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { Copy, ExternalLink, Inbox, Loader2, Plus, Trash2 } from "lucide-react";
-import { useAddIntakeFormMutation, useDeleteIntakeFormMutation, useGetProjectQuery } from "@/api/services/projects-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { MissingRecord } from "@/components/ui/LoadError";
-import { LoadingButton } from "@/components/ui/LoadingButton";
-import { useBusy } from "@/hooks/useBusy";
-import { Modal } from "@/components/ui/Modal";
+import { useAddIntakeFormMutation, useDeleteIntakeFormMutation, useGetProjectQuery } from "@/frontend/api/services/projects-api";
+import { roleAtLeast } from "@/shared/roles";
+import { useAppActions } from "@/frontend/store/hooks";
+import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
+import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
+import { useBusy } from "@/frontend/hooks/useBusy";
+import { Modal } from "@/frontend/components/ui/Modal";
 
 export default function ProjectFormsPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user } = useCurrentUser();
   const { toast } = useAppActions();
 
   const { currentData: project, isFetching, error: projectError } = useGetProjectQuery(projectKey);
@@ -32,7 +32,7 @@ export default function ProjectFormsPage() {
 
   const { run, submit, isBusy } = useBusy();
 
-  const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
+  const canManage = roleAtLeast(project?.myRole, "MANAGER");
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();

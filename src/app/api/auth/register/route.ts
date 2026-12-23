@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { hashPassword, setSessionCookie } from "@/lib/auth";
-import { registerSchema } from "@/lib/validations";
-import { AVATAR_COLORS } from "@/lib/utils";
+import prisma from "@/backend/prisma";
+import { hashPassword, setSessionCookie } from "@/backend/auth";
+import { registerSchema } from "@/backend/validations";
+import { AVATAR_COLORS } from "@/shared/utils";
 
 export async function POST(req: NextRequest) {
   try {

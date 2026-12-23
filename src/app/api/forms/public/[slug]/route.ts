@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { dispatchSlackEvent, logActivity, runAutomations } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { dispatchSlackEvent, logActivity, runAutomations } from "@/backend/ticket-events";
 
 export async function GET(
   _req: NextRequest,

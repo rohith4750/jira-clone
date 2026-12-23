@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
 
 export async function GET(
   _req: NextRequest,

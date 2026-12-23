@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { hashPassword, requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { createUserSchema } from "@/lib/validations";
-import { AVATAR_COLORS } from "@/lib/utils";
+import prisma from "@/backend/prisma";
+import { hashPassword, requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { createUserSchema } from "@/backend/validations";
+import { AVATAR_COLORS } from "@/shared/utils";
 
 export async function GET() {
   const auth = await requireApiAuth();

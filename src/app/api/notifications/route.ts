@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiAuth();
@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
       where: { userId: auth.session.userId, isRead: false },
     }),
     prisma.emailOutbox.findMany({
+      where: { toEmail: auth.session.email },
       orderBy: { createdAt: "desc" },
       take: 30,
     }),

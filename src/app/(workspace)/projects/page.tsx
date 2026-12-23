@@ -17,11 +17,11 @@ import {
   Typography,
 } from "@mui/material";
 import { AlertOctagon, ArrowRight, Kanban, ListTodo, Plus, Settings } from "lucide-react";
-import { useCreateProjectMutation, useGetProjectsQuery } from "@/api/services/projects-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { Avatar } from "@/components/ui/Badges";
-import { Modal } from "@/components/ui/Modal";
-import { DEFAULT_WORKFLOW_PRESETS, PROJECT_COLORS } from "@/lib/constants";
+import { useCreateProjectMutation, useGetProjectsQuery } from "@/frontend/api/services/projects-api";
+import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
+import { Avatar } from "@/frontend/components/ui/Badges";
+import { Modal } from "@/frontend/components/ui/Modal";
+import { DEFAULT_WORKFLOW_PRESETS, PROJECT_COLORS } from "@/shared/constants";
 
 export default function ProjectsPage() {
   const { user } = useCurrentUser();

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/lib/ticket-queries";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
 
 export async function GET() {
   const auth = await requireApiAuth();

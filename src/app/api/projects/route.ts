@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { createProjectSchema } from "@/lib/validations";
-import { DEFAULT_WORKFLOW_PRESETS } from "@/lib/constants";
-import { computeBlockedInfo } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { getProjectRoles } from "@/backend/project-access";
+import { createProjectSchema } from "@/backend/validations";
+import { DEFAULT_WORKFLOW_PRESETS } from "@/shared/constants";
+import { computeBlockedInfo } from "@/backend/ticket-events";
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiAuth();
@@ -20,6 +21,7 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: "asc" },
     });
 
+    const roles = await getProjectRoles(auth.session, projects.map((p) => p.id));
     return NextResponse.json({
       projects: projects.map((p) => ({
         id: p.id,
@@ -27,6 +29,7 @@ export async function GET(req: NextRequest) {
         name: p.name,
         description: p.description,
         color: p.color,
+        myRole: roles.get(p.id),
         leadId: p.leadId,
         lead: p.lead,
         ticketSeq: p.ticketSeq,
@@ -75,6 +78,7 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: "asc" },
   });
 
+  const roles = await getProjectRoles(auth.session, projects.map((p) => p.id));
   const summaries = projects.map((p) => {
     const totalTickets = p.tickets.length;
     const doneTickets = p.tickets.filter((t) => t.status.category === "DONE").length;
@@ -87,6 +91,7 @@ export async function GET(req: NextRequest) {
       name: p.name,
       description: p.description,
       color: p.color,
+      myRole: roles.get(p.id),
       leadId: p.leadId,
       lead: p.lead,
       ticketSeq: p.ticketSeq,

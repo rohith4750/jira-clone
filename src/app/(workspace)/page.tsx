@@ -25,8 +25,8 @@ import {
   Rocket,
   Sparkles,
 } from "lucide-react";
-import { useGetDashboardQuery } from "@/api/services/workspace-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
+import { useGetDashboardQuery } from "@/frontend/api/services/workspace-api";
+import { useAppActions, useCanCreateTickets, useCurrentUser } from "@/frontend/store/hooks";
 import {
   Avatar,
   BlockedBadge,
@@ -34,11 +34,12 @@ import {
   StatusPill,
   StoryPointsBadge,
   TypeIcon,
-} from "@/components/ui/Badges";
-import { formatRelativeTime, formatShortDate } from "@/lib/utils";
+} from "@/frontend/components/ui/Badges";
+import { formatRelativeTime, formatShortDate } from "@/shared/utils";
 
 export default function DashboardPage() {
   const { user } = useCurrentUser();
+  const canCreate = useCanCreateTickets();
   const { openTicket, openCreateTicket } = useAppActions();
   const { data, isLoading: loading } = useGetDashboardQuery();
 
@@ -77,7 +78,7 @@ export default function DashboardPage() {
           <Button component={Link} href="/reports" variant="outlined" size="small">
             View Reports
           </Button>
-          {user?.role !== "VIEWER" && (
+          {canCreate && (
             <Button variant="contained" size="small" startIcon={<Plus size={15} />} onClick={() => openCreateTicket()}>
               New Ticket
             </Button>

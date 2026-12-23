@@ -8,22 +8,22 @@ import {
   useGetProjectQuery,
   useGetReleasesQuery,
   useUpdateReleaseMutation,
-} from "@/api/services/projects-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { MissingRecord } from "@/components/ui/LoadError";
-import { LoadingButton } from "@/components/ui/LoadingButton";
-import { useBusy } from "@/hooks/useBusy";
-import { Avatar, StatusPill, TypeIcon } from "@/components/ui/Badges";
-import { Modal } from "@/components/ui/Modal";
-import { PyDatePicker } from "@/components/ui/PyDatePicker";
-import { cn, formatShortDate } from "@/lib/utils";
-import type { ReleaseWithTickets } from "@/types/api";
+} from "@/frontend/api/services/projects-api";
+import { roleAtLeast } from "@/shared/roles";
+import { useAppActions } from "@/frontend/store/hooks";
+import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
+import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
+import { useBusy } from "@/frontend/hooks/useBusy";
+import { Avatar, StatusPill, TypeIcon } from "@/frontend/components/ui/Badges";
+import { Modal } from "@/frontend/components/ui/Modal";
+import { PyDatePicker } from "@/frontend/components/ui/PyDatePicker";
+import { cn, formatShortDate } from "@/shared/utils";
+import type { ReleaseWithTickets } from "@/shared/types/api";
 
 export default function ReleasesPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user } = useCurrentUser();
   const { toast, openTicket } = useAppActions();
 
   const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
@@ -39,7 +39,7 @@ export default function ReleasesPage() {
 
   const { run, submit, isBusy } = useBusy();
 
-  const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
+  const canManage = roleAtLeast(project?.myRole, "MANAGER");
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();

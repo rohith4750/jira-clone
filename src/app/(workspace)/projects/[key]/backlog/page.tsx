@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { MenuItem, TextField } from "@mui/material";
+import { Box, Checkbox, Menu, MenuItem, TextField } from "@mui/material";
 import {
   DndContext,
   DragEndEvent,
@@ -31,34 +31,54 @@ import {
   useGetProjectQuery,
   useGetSprintsQuery,
   useUpdateSprintMutation,
-} from "@/api/services/projects-api";
-import { useGetTicketsQuery, useRankTicketsMutation, useUpdateTicketMutation } from "@/api/services/tickets-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { MissingRecord } from "@/components/ui/LoadError";
-import { LoadingButton } from "@/components/ui/LoadingButton";
-import { useBusy } from "@/hooks/useBusy";
-import { useLivePolling } from "@/hooks/useLivePolling";
+} from "@/frontend/api/services/projects-api";
+import { useGetTicketsQuery, useRankTicketsMutation, useUpdateTicketMutation } from "@/frontend/api/services/tickets-api";
+import { roleAtLeast } from "@/shared/roles";
+import { useAppActions } from "@/frontend/store/hooks";
+import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
+import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
+import { useBusy } from "@/frontend/hooks/useBusy";
+import { useLivePolling } from "@/frontend/hooks/useLivePolling";
+import { useMoveComment } from "@/frontend/hooks/useMoveComment";
 import {
+  Avatar,
   AvatarStack,
   BlockedBadge,
   PriorityIcon,
   StatusPill,
   StoryPointsBadge,
   TypeIcon,
-} from "@/components/ui/Badges";
-import { Modal } from "@/components/ui/Modal";
-import { PyDatePicker } from "@/components/ui/PyDatePicker";
-import { cn, formatShortDate } from "@/lib/utils";
-import type { SprintDTO, TicketCardDTO } from "@/types";
+} from "@/frontend/components/ui/Badges";
+import { Modal } from "@/frontend/components/ui/Modal";
+import { PyDatePicker } from "@/frontend/components/ui/PyDatePicker";
+import { TYPE_META } from "@/shared/constants";
+import { cn, formatShortDate } from "@/shared/utils";
+import type { SafeUser, SprintDTO, TicketCardDTO, WorkflowStatusDTO } from "@/shared/types";
 
 // Stable fallback, so the memos below don't rerun while data loads
 const NO_TICKETS: TicketCardDTO[] = [];
 
+const UNASSIGNED = "unassigned";
+const VISIBLE_PEOPLE = 5;
+const TYPE_OPTIONS = (["STORY", "TASK", "BUG"] as const).map((type) => ({
+  value: type as string,
+  label: TYPE_META[type].label,
+  color: TYPE_META[type].color,
+}));
+
+function assigneesOf(ticket: TicketCardDTO): SafeUser[] {
+  if (ticket.assignees && ticket.assignees.length > 0) return ticket.assignees.map((a) => a.user);
+  return ticket.assignee ? [ticket.assignee] : [];
+}
+
+function toggled(list: string[], value: string): string[] {
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+}
+
 export default function BacklogPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user } = useCurrentUser();
   const { toast, openTicket, openCreateTicket } = useAppActions();
 
   const live = useLivePolling();
@@ -71,10 +91,19 @@ export default function BacklogPage() {
   const [completeSprint] = useCompleteSprintMutation();
   const [updateTicket] = useUpdateTicketMutation();
   const [rankTickets] = useRankTicketsMutation();
+  const { getMovePatch, moveCommentDialog } = useMoveComment(project);
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ backlog: true });
   const [search, setSearch] = useState("");
   const [epicFilter, setEpicFilter] = useState<string>("");
+  // Within one filter any choice matches; a ticket must pass every filter
+  const [labelFilter, setLabelFilter] = useState<string[]>([]);
+  const [typeFilter, setTypeFilter] = useState<string[]>([]);
+  const [assigneeFilter, setAssigneeFilter] = useState<string[]>([]);
+  const [showAllPeople, setShowAllPeople] = useState(false);
+  const filtered = Boolean(
+    search.trim() || epicFilter || labelFilter.length || typeFilter.length || assigneeFilter.length
+  );
 
   // Create Sprint modal
   const [createSprintOpen, setCreateSprintOpen] = useState(false);
@@ -91,8 +120,8 @@ export default function BacklogPage() {
 
   const { run, submit, isBusy } = useBusy();
 
-  const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
-  const canEdit = user && user.role !== "VIEWER";
+  const canManage = roleAtLeast(project?.myRole, "MANAGER");
+  const canEdit = roleAtLeast(project?.myRole, "MEMBER");
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
@@ -116,17 +145,37 @@ export default function BacklogPage() {
 
   const epics = useMemo(() => tickets.filter((t) => t.type === "EPIC"), [tickets]);
 
+  // Everyone with work in this project
+  const people = useMemo(() => {
+    const byId = new Map(tickets.filter((t) => t.type !== "EPIC").flatMap(assigneesOf).map((u) => [u.id, u]));
+    return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [tickets]);
+
   const workItems = useMemo(() => {
     return tickets.filter((t) => {
       if (t.type === "EPIC") return false;
       if (epicFilter && t.epicId !== epicFilter) return false;
+      if (typeFilter.length > 0 && !typeFilter.includes(t.type)) return false;
+      if (labelFilter.length > 0 && !t.labels.some((l) => labelFilter.includes(l.label.id))) return false;
+      if (assigneeFilter.length > 0) {
+        const ids = assigneesOf(t).map((u) => u.id);
+        if (!(ids.length > 0 ? ids : [UNASSIGNED]).some((id) => assigneeFilter.includes(id))) return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         if (!t.key.toLowerCase().includes(q) && !t.title.toLowerCase().includes(q)) return false;
       }
       return true;
     });
-  }, [tickets, epicFilter, search]);
+  }, [tickets, epicFilter, typeFilter, labelFilter, assigneeFilter, search]);
+
+  function clearFilters() {
+    setSearch("");
+    setEpicFilter("");
+    setLabelFilter([]);
+    setTypeFilter([]);
+    setAssigneeFilter([]);
+  }
 
   async function handleCreateSprint(e: React.FormEvent) {
     e.preventDefault();
@@ -178,14 +227,30 @@ export default function BacklogPage() {
     }
   }
 
-  async function moveRank(list: TicketCardDTO[], index: number, delta: -1 | 1) {
-    const targetIdx = index + delta;
-    if (targetIdx < 0 || targetIdx >= list.length) return;
-    const copy = [...list];
-    const [item] = copy.splice(index, 1);
-    copy.splice(targetIdx, 0, item);
+  async function changeStatus(ticket: TicketCardDTO, status: WorkflowStatusDTO) {
+    if (status.id === ticket.statusId) return;
+    const patch = await getMovePatch(ticket, status.id);
+    if (!patch) return;
+    // The row changes at once, and changes back if a workflow rule rejects it
+    const { error } = await updateTicket({
+      key: ticket.key,
+      patch,
+      optimistic: { projectKey, changes: { statusId: status.id, status } },
+    });
+    if (!error) toast(`Moved ${ticket.key} → ${status.name}`);
+  }
 
-    await rankTickets({ projectKey, ids: copy.map((t) => t.id) });
+  async function moveRank(list: TicketCardDTO[], index: number, delta: -1 | 1) {
+    const item = list[index];
+    const neighbour = list[index + delta];
+    if (!item || !neighbour) return;
+    // Rank the whole sprint or backlog, so tickets hidden by a filter keep their place
+    const ids = tickets
+      .filter((t) => t.type !== "EPIC" && t.sprintId === item.sprintId && t.id !== item.id)
+      .map((t) => t.id);
+    ids.splice(ids.indexOf(neighbour.id) + (delta === 1 ? 1 : 0), 0, item.id);
+
+    await rankTickets({ projectKey, ids });
   }
 
   if (loading) {
@@ -235,14 +300,69 @@ export default function BacklogPage() {
       <div className="mx-auto w-full max-w-7xl space-y-5 p-5 lg:p-6">
         {/* Filters */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
-            <input
-              className="input-field w-64 py-1.5 pl-9 text-xs"
-              placeholder="Filter backlog & sprints…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+              <input
+                className="input-field w-64 py-1.5 pl-9 text-xs"
+                placeholder="Filter backlog & sprints…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by assignee">
+              {people
+                .filter((u, i) => showAllPeople || i < VISIBLE_PEOPLE || assigneeFilter.includes(u.id))
+                .map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    aria-label={`Filter by ${u.name}`}
+                    aria-pressed={assigneeFilter.includes(u.id)}
+                    onClick={() => setAssigneeFilter((curr) => toggled(curr, u.id))}
+                    className={cn("rounded-full transition", assigneeFilter.includes(u.id) && "ring-2 ring-brand-500")}
+                  >
+                    <Avatar name={u.name} color={u.avatarColor} size="sm" />
+                  </button>
+                ))}
+              {people.length > VISIBLE_PEOPLE && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllPeople((v) => !v)}
+                  className="badge cursor-pointer border-border bg-surface-muted text-ink-secondary"
+                >
+                  {showAllPeople ? "Less" : `+${people.length - VISIBLE_PEOPLE}`}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={assigneeFilter.includes(UNASSIGNED)}
+                onClick={() => setAssigneeFilter((curr) => toggled(curr, UNASSIGNED))}
+                className={cn(
+                  "badge cursor-pointer transition",
+                  assigneeFilter.includes(UNASSIGNED)
+                    ? "border-brand-500 bg-brand-600 text-white"
+                    : "border-border bg-surface-elevated text-ink-secondary hover:bg-surface-muted"
+                )}
+              >
+                Unassigned
+              </button>
+            </div>
+
+            <FilterSelect
+              name="Label"
+              options={project.labels.map((l) => ({ value: l.id, label: l.name, color: l.color }))}
+              selected={labelFilter}
+              onChange={setLabelFilter}
             />
+            <FilterSelect name="Type" options={TYPE_OPTIONS} selected={typeFilter} onChange={setTypeFilter} />
+
+            {filtered && (
+              <button type="button" onClick={clearFilters} className="btn-ghost py-1 text-xs">
+                Clear filters
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -364,13 +484,17 @@ export default function BacklogPage() {
                         canEdit={Boolean(canEdit)}
                         onOpen={() => openTicket(t.key)}
                         onMoveSprint={(sid) => moveTicketToSprint(t, sid)}
+                        statuses={project.statuses}
+                        onChangeStatus={(status) => changeStatus(t, status)}
                         onMoveUp={idx > 0 ? () => moveRank(items, idx, -1) : undefined}
                         onMoveDown={idx < items.length - 1 ? () => moveRank(items, idx, 1) : undefined}
                       />
                     ))}
                     {items.length === 0 && (
                       <p className="px-4 py-6 text-center text-xs text-ink-muted">
-                        No tickets in this sprint yet. Move items from the backlog or create a ticket.
+                        {filtered
+                          ? "No tickets in this sprint match your filters."
+                          : "No tickets in this sprint yet. Move items from the backlog or create a ticket."}
                       </p>
                     )}
                   </div>
@@ -418,13 +542,15 @@ export default function BacklogPage() {
                   canEdit={Boolean(canEdit)}
                   onOpen={() => openTicket(t.key)}
                   onMoveSprint={(sid) => moveTicketToSprint(t, sid)}
+                  statuses={project.statuses}
+                  onChangeStatus={(status) => changeStatus(t, status)}
                   onMoveUp={idx > 0 ? () => moveRank(backlogItems, idx, -1) : undefined}
                   onMoveDown={idx < backlogItems.length - 1 ? () => moveRank(backlogItems, idx, 1) : undefined}
                 />
               ))}
               {backlogItems.length === 0 && (
                 <p className="px-4 py-6 text-center text-xs text-ink-muted">
-                  Backlog is empty — great planning!
+                  {filtered ? "No backlog tickets match your filters." : "Backlog is empty — great planning!"}
                 </p>
               )}
             </div>
@@ -432,6 +558,8 @@ export default function BacklogPage() {
         </DroppableContainer>
         </DndContext>
       </div>
+
+      {moveCommentDialog}
 
       {/* Create Sprint Modal */}
       <Modal
@@ -484,7 +612,7 @@ export default function BacklogPage() {
             Unfinished tickets:{" "}
             <strong className="text-ink">
               {completingSprint
-                ? workItems.filter(
+                ? tickets.filter(
                     (t) => t.sprintId === completingSprint.id && t.status.category !== "DONE"
                   ).length
                 : 0}
@@ -563,6 +691,89 @@ export default function BacklogPage() {
   );
 }
 
+function FilterSelect({
+  name,
+  options,
+  selected,
+  onChange,
+}: {
+  name: string;
+  options: Array<{ value: string; label: string; color: string }>;
+  selected: string[];
+  onChange: (values: string[]) => void;
+}) {
+  return (
+    <TextField
+      select
+      size="small"
+      value={selected}
+      onChange={(e) => onChange(e.target.value as unknown as string[])}
+      slotProps={{
+        select: {
+          multiple: true,
+          displayEmpty: true,
+          renderValue: () => (selected.length > 0 ? `${name} (${selected.length})` : name),
+          SelectDisplayProps: { "aria-label": `Filter by ${name.toLowerCase()}` },
+        },
+      }}
+      sx={{ minWidth: 110, "& .MuiOutlinedInput-root": { fontSize: "0.78rem", height: 32 } }}
+    >
+      {options.length === 0 && <MenuItem disabled>No {name.toLowerCase()}s in this project</MenuItem>}
+      {options.map((o) => (
+        <MenuItem key={o.value} value={o.value} dense>
+          <Checkbox size="small" checked={selected.includes(o.value)} sx={{ p: 0.5 }} />
+          <Box component="span" sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: o.color, flexShrink: 0 }} />
+          <span>{o.label}</span>
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+}
+
+function StatusMenu({
+  ticket,
+  statuses,
+  onChange,
+}: {
+  ticket: TicketCardDTO;
+  statuses: WorkflowStatusDTO[];
+  onChange: (status: WorkflowStatusDTO) => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchor)}
+        aria-label={`Change status of ${ticket.key}, now ${ticket.status.name}`}
+        onClick={(e) => setAnchor(e.currentTarget)}
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-full text-ink-muted hover:text-ink"
+      >
+        <StatusPill name={ticket.status.name} color={ticket.status.color} />
+        <ChevronDown size={12} />
+      </button>
+      <Menu open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)}>
+        {statuses.map((s) => (
+          <MenuItem
+            key={s.id}
+            dense
+            selected={s.id === ticket.statusId}
+            onClick={() => {
+              setAnchor(null);
+              onChange(s);
+            }}
+            sx={{ gap: 1 }}
+          >
+            <Box component="span" sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: s.color, flexShrink: 0 }} />
+            {s.name}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
 function DroppableContainer({
   id,
   children,
@@ -590,6 +801,8 @@ function BacklogRow({
   canEdit,
   onOpen,
   onMoveSprint,
+  statuses,
+  onChangeStatus,
   onMoveUp,
   onMoveDown,
 }: {
@@ -598,6 +811,8 @@ function BacklogRow({
   canEdit: boolean;
   onOpen: () => void;
   onMoveSprint: (sprintId: string | null) => void;
+  statuses: WorkflowStatusDTO[];
+  onChangeStatus: (status: WorkflowStatusDTO) => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }) {
@@ -685,7 +900,11 @@ function BacklogRow({
 
       <PriorityIcon priority={ticket.priority} />
       <StoryPointsBadge points={ticket.storyPoints} />
-      <StatusPill name={ticket.status.name} color={ticket.status.color} />
+      {canEdit ? (
+        <StatusMenu ticket={ticket} statuses={statuses} onChange={onChangeStatus} />
+      ) : (
+        <StatusPill name={ticket.status.name} color={ticket.status.color} />
+      )}
 
       {canEdit && (
         <TextField

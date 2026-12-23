@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { verifyPassword, setSessionCookie } from "@/lib/auth";
-import { loginSchema } from "@/lib/validations";
+import prisma from "@/backend/prisma";
+import { verifyPassword, setSessionCookie } from "@/backend/auth";
+import { loginSchema } from "@/backend/validations";
 
 export async function POST(req: NextRequest) {
   try {

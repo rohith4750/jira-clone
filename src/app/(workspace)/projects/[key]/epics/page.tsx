@@ -3,16 +3,16 @@
 import React, { useState } from "react";
 import { useParams } from "next/navigation";
 import { ChevronDown, ChevronRight, Loader2, Plus, Zap } from "lucide-react";
-import { useGetEpicsQuery, useGetProjectQuery } from "@/api/services/projects-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { MissingRecord } from "@/components/ui/LoadError";
-import { Avatar, StatusPill, StoryPointsBadge, TypeIcon } from "@/components/ui/Badges";
+import { useGetEpicsQuery, useGetProjectQuery } from "@/frontend/api/services/projects-api";
+import { roleAtLeast } from "@/shared/roles";
+import { useAppActions } from "@/frontend/store/hooks";
+import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
+import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { Avatar, StatusPill, StoryPointsBadge, TypeIcon } from "@/frontend/components/ui/Badges";
 
 export default function EpicsPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user } = useCurrentUser();
   const { openTicket, openCreateTicket } = useAppActions();
 
   const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
@@ -21,7 +21,7 @@ export default function EpicsPage() {
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
-  const canEdit = user && user.role !== "VIEWER";
+  const canEdit = roleAtLeast(project?.myRole, "MEMBER");
 
   if (loading) {
     return (

@@ -67,6 +67,15 @@ enum NotificationType {
   SPRINT_CHANGED
   RELEASE_UPDATED
   AUTOMATION
+  TICKET_UPDATED
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  SELECT
+  CHECKBOX
 }
 
 enum GithubLinkKind {
@@ -86,35 +95,52 @@ enum GithubLinkStatus {
 // ---------------------------------------------------------------------------
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  role         UserRole @default(MEMBER)
-  title        String   @default("Team Member")
-  department   String   @default("Engineering")
-  avatarColor  String   @default("#4f46e5")
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  passwordHash      String
+  role              UserRole  @default(MEMBER)
+  title             String    @default("Team Member")
+  department        String    @default("Engineering")
+  avatarColor       String    @default("#4f46e5")
+  isActive          Boolean   @default(true)
+  /// Sessions signed before this moment are no longer valid
+  passwordChangedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  ledProjects       Project[]        @relation("ProjectLead")
-  projectMembers    ProjectMember[]
-  assignedTickets   Ticket[]         @relation("TicketAssignee")
-  ticketAssignments TicketAssignee[]
-  reportedTickets   Ticket[]         @relation("TicketReporter")
-  comments          Comment[]
-  commentReactions  CommentReaction[]
-  workLogs          WorkLog[]
-  watchedTickets    TicketWatcher[]
-  attachments       Attachment[]
-  activityLogs     ActivityLog[]
-  notifications    Notification[]   @relation("NotificationRecipient")
-  triggeredNotifs  Notification[]   @relation("NotificationActor")
-  createdLinks     TicketLink[]
+  ledProjects         Project[]            @relation("ProjectLead")
+  projectMembers      ProjectMember[]
+  assignedTickets     Ticket[]             @relation("TicketAssignee")
+  ticketAssignments   TicketAssignee[]
+  reportedTickets     Ticket[]             @relation("TicketReporter")
+  comments            Comment[]
+  commentReactions    CommentReaction[]
+  workLogs            WorkLog[]
+  watchedTickets      TicketWatcher[]
+  attachments         Attachment[]
+  activityLogs        ActivityLog[]
+  notifications       Notification[]       @relation("NotificationRecipient")
+  triggeredNotifs     Notification[]       @relation("NotificationActor")
+  createdLinks        TicketLink[]
+  passwordResetTokens PasswordResetToken[]
 
   @@index([email])
   @@index([role])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  /// SHA-256 of the token. The token itself exists only in the email.
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 // ---------------------------------------------------------------------------
@@ -151,16 +177,20 @@ model Project {
   slackLogs       SlackLog[]
   automationRules AutomationRule[]
   intakeForms     IntakeForm[]
+  customFields    CustomField[]
 
   @@index([key])
 }
 
 model ProjectMember {
-  id        String   @id @default(cuid())
-  projectId String
-  userId    String
-  role      UserRole @default(MEMBER)
-  joinedAt  DateTime @default(now())
+  id           String    @id @default(cuid())
+  projectId    String
+  userId       String
+  /// Workspace role when the member was added. Not used for access checks.
+  role         UserRole  @default(MEMBER)
+  /// Role in this project. Null means the user's workspace role applies.
+  roleOverride UserRole?
+  joinedAt     DateTime  @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -268,6 +298,36 @@ model Release {
   @@index([projectId])
 }
 
+/// A field that a project adds to its tickets, such as Customer or Environment
+model CustomField {
+  id        String          @id @default(cuid())
+  projectId String
+  name      String
+  type      CustomFieldType
+  /// Choices of a SELECT field
+  options   String[]        @default([])
+  order     Int             @default(0)
+  createdAt DateTime        @default(now())
+
+  project Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  values  CustomFieldValue[]
+
+  @@unique([projectId, name])
+}
+
+/// Stored as text: a number, a yyyy-MM-dd date, "true" for a ticked checkbox. No row means empty.
+model CustomFieldValue {
+  ticketId String
+  fieldId  String
+  value    String
+
+  ticket Ticket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  field  CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@id([ticketId, fieldId])
+  @@index([fieldId])
+}
+
 model Label {
   id        String @id @default(cuid())
   projectId String
@@ -295,28 +355,28 @@ model TicketLabel {
 // ---------------------------------------------------------------------------
 
 model Ticket {
-  id          String         @id @default(cuid())
-  number      Int
-  key         String         @unique
-  projectId   String
-  title       String
-  description String         @default("")
-  type        TicketType     @default(TASK)
-  priority    TicketPriority @default(MEDIUM)
-  statusId    String
-  sprintId    String?
-  epicId      String?
-  parentId    String?
-  releaseId   String?
-  assigneeId  String?
-  reporterId  String
+  id                   String         @id @default(cuid())
+  number               Int
+  key                  String         @unique
+  projectId            String
+  title                String
+  description          String         @default("")
+  type                 TicketType     @default(TASK)
+  priority             TicketPriority @default(MEDIUM)
+  statusId             String
+  sprintId             String?
+  epicId               String?
+  parentId             String?
+  releaseId            String?
+  assigneeId           String?
+  reporterId           String
   storyPoints          Int?
   originalEstimateMins Int?
   rank                 Float          @default(0)
-  dueDate     DateTime?
-  resolvedAt  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  dueDate              DateTime?
+  resolvedAt           DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   project  Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   status   WorkflowStatus @relation(fields: [statusId], references: [id])
@@ -329,18 +389,19 @@ model Ticket {
   assignee User?          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   reporter User           @relation("TicketReporter", fields: [reporterId], references: [id])
 
-  labels        TicketLabel[]
-  assignees     TicketAssignee[]
-  watchers      TicketWatcher[]
-  workLogs      WorkLog[]
-  outgoingLinks TicketLink[]   @relation("LinkSource")
-  incomingLinks TicketLink[]   @relation("LinkTarget")
-  comments      Comment[]
-  attachments   Attachment[]
-  activityLogs  ActivityLog[]
-  notifications Notification[]
-  githubLinks   GithubLink[]
-  slackLogs     SlackLog[]
+  labels            TicketLabel[]
+  assignees         TicketAssignee[]
+  watchers          TicketWatcher[]
+  workLogs          WorkLog[]
+  outgoingLinks     TicketLink[]       @relation("LinkSource")
+  incomingLinks     TicketLink[]       @relation("LinkTarget")
+  comments          Comment[]
+  attachments       Attachment[]
+  activityLogs      ActivityLog[]
+  notifications     Notification[]
+  githubLinks       GithubLink[]
+  slackLogs         SlackLog[]
+  customFieldValues CustomFieldValue[]
 
   @@unique([projectId, number])
   @@index([projectId, statusId])
@@ -497,15 +558,21 @@ model Notification {
 }
 
 model EmailOutbox {
-  id        String   @id @default(cuid())
-  toEmail   String
-  subject   String
-  body      String
-  status    String   @default("QUEUED")
-  ticketKey String?
-  createdAt DateTime @default(now())
+  id            String    @id @default(cuid())
+  toEmail       String
+  subject       String
+  body          String
+  status        String    @default("QUEUED")
+  ticketKey     String?
+  attempts      Int       @default(0)
+  /// When to try sending next. Null means never: SMTP was off when it was queued, or it is finished.
+  nextAttemptAt DateTime?
+  sentAt        DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
 
   @@index([createdAt])
+  @@index([status, nextAttemptAt])
 }
 
 // ---------------------------------------------------------------------------

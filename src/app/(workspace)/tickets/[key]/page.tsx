@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useParams } from "next/navigation";
-import { TicketDetailPanel } from "@/components/tickets/TicketDetailPanel";
+import { TicketDetailPanel } from "@/frontend/components/tickets/TicketDetailPanel";
 
 export default function TicketFullPage() {
   const params = useParams<{ key: string }>();

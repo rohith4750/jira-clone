@@ -9,11 +9,13 @@ import {
   Bot,
   GitBranch,
   Hash,
+  ListPlus,
   Loader2,
   Plus,
   Send,
   Shield,
   Trash2,
+  Users,
   Workflow,
 } from "lucide-react";
 import {
@@ -28,19 +30,21 @@ import {
   useTestSlackMutation,
   useToggleAutomationMutation,
   useUpdateProjectMutation,
-} from "@/api/services/projects-api";
-import { useGetUsersQuery } from "@/api/services/workspace-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { MissingRecord } from "@/components/ui/LoadError";
-import { LoadingButton } from "@/components/ui/LoadingButton";
-import { useBusy } from "@/hooks/useBusy";
-import { cn, formatRelativeTime } from "@/lib/utils";
+} from "@/frontend/api/services/projects-api";
+import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { roleAtLeast } from "@/shared/roles";
+import { useAppActions } from "@/frontend/store/hooks";
+import { CustomFieldsSettings } from "@/frontend/components/projects/CustomFieldsSettings";
+import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
+import { ProjectMembersSettings } from "@/frontend/components/projects/ProjectMembersSettings";
+import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
+import { useBusy } from "@/frontend/hooks/useBusy";
+import { cn, formatRelativeTime } from "@/shared/utils";
 
 export default function ProjectSettingsPage() {
   const params = useParams<{ key: string }>();
   const projectKey = String(params.key || "").toUpperCase();
-  const { user } = useCurrentUser();
   const { toast } = useAppActions();
 
   const { currentData: project, isFetching, error: projectError } = useGetProjectQuery(projectKey);
@@ -57,7 +61,7 @@ export default function ProjectSettingsPage() {
   const [updateProject] = useUpdateProjectMutation();
   const [sendSlackTest] = useTestSlackMutation();
 
-  const [tab, setTab] = useState<"workflow" | "automations" | "integrations">("workflow");
+  const [tab, setTab] = useState<"workflow" | "fields" | "access" | "automations" | "integrations">("workflow");
 
   // New status form
   const [newStatusName, setNewStatusName] = useState("");
@@ -85,6 +89,7 @@ export default function ProjectSettingsPage() {
 
   // Integrations form
   const [ghRepo, setGhRepo] = useState("");
+  const [ghSecret, setGhSecret] = useState("");
   const [slackEnabled, setSlackEnabled] = useState(false);
   const [slackChannel, setSlackChannel] = useState("#pyticket-updates");
   const [slackUrl, setSlackUrl] = useState("");
@@ -92,7 +97,7 @@ export default function ProjectSettingsPage() {
 
   const { run, submit, isBusy } = useBusy();
 
-  const canManage = user?.role === "ADMIN" || user?.role === "MANAGER";
+  const canManage = roleAtLeast(project?.myRole, "MANAGER");
 
   // Fill the form from the saved settings. These values keep their identity
   // across refetches, so unsaved edits survive changes made elsewhere on the page.
@@ -186,12 +191,16 @@ export default function ProjectSettingsPage() {
     const { error } = await updateProject({
       projectKey,
       githubRepo: ghRepo || null,
+      // The saved secret is never sent to the browser, so blank means "keep it"
+      ...(ghSecret.trim() ? { githubWebhookSecret: ghSecret.trim() } : {}),
       slackEnabled,
       slackChannel,
       slackWebhookUrl: slackUrl || null,
       slackEvents,
     });
-    if (!error) toast("Integration settings saved!");
+    if (error) return;
+    setGhSecret("");
+    toast("Integration settings saved!");
   }
 
   async function testSlack() {
@@ -220,9 +229,11 @@ export default function ProjectSettingsPage() {
 
       <div className="mx-auto w-full max-w-6xl space-y-6 p-5 lg:p-6">
         {/* Inner section tabs */}
-        <div className="inline-flex rounded-xl border border-border bg-surface-elevated p-1 shadow-sm">
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface-elevated p-1 shadow-sm">
           {[
             { id: "workflow" as const, label: "Custom Workflow", icon: Workflow },
+            { id: "fields" as const, label: "Custom Fields", icon: ListPlus },
+            { id: "access" as const, label: "Access", icon: Users },
             { id: "automations" as const, label: "Automations", icon: Bot },
             { id: "integrations" as const, label: "GitHub & Slack", icon: GitBranch },
           ].map((item) => {
@@ -244,6 +255,11 @@ export default function ProjectSettingsPage() {
             );
           })}
         </div>
+
+        {tab === "fields" && (
+          <CustomFieldsSettings projectKey={project.key} fields={project.customFields} canManage={canManage} />
+        )}
+        {tab === "access" && <ProjectMembersSettings project={project} canManage={canManage} />}
 
         {/* WORKFLOW TAB */}
         {tab === "workflow" && (
@@ -634,12 +650,34 @@ export default function ProjectSettingsPage() {
                     disabled={!canManage}
                   />
                 </div>
+                <div>
+                  <label htmlFor="github-webhook-secret" className="mb-1 block text-xs font-medium text-ink-secondary">
+                    Webhook Secret
+                  </label>
+                  <input
+                    id="github-webhook-secret"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={16}
+                    maxLength={120}
+                    className="input-field font-mono text-xs"
+                    placeholder={project.githubWebhookSecretSet ? "Saved. Enter a new secret to replace it" : "At least 16 characters"}
+                    value={ghSecret}
+                    onChange={(e) => setGhSecret(e.target.value)}
+                    disabled={!canManage}
+                  />
+                  <p className="mt-1 text-[11px] text-ink-muted">
+                    {project.githubWebhookSecretSet
+                      ? "Use the same secret in your GitHub webhook settings."
+                      : "Required. GitHub events are rejected until a secret is saved here and in GitHub."}
+                  </p>
+                </div>
                 <div className="rounded-lg border border-border bg-surface-muted/50 p-3 text-[11px] space-y-1">
                   <p className="font-semibold text-ink-secondary">Webhook Endpoint</p>
                   <code className="block break-all font-mono text-brand-600 dark:text-brand-400">
                     POST /api/integrations/github/webhook
                   </code>
-                  <p className="text-ink-muted">Subscribe to <code>push</code> and <code>pull_request</code> events.</p>
+                  <p className="text-ink-muted">Set the content type to <code>application/json</code> and subscribe to <code>push</code> and <code>pull_request</code> events.</p>
                 </div>
               </section>
 

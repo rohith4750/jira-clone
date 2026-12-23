@@ -2,12 +2,12 @@
 
 import React, { useState } from "react";
 import { Bell, CheckCheck, Loader2, Mail } from "lucide-react";
-import { useGetInboxQuery, useMarkNotificationsReadMutation } from "@/api/services/workspace-api";
-import { useLivePolling } from "@/hooks/useLivePolling";
-import { useAppActions } from "@/store/hooks";
-import { Avatar } from "@/components/ui/Badges";
-import { cn, formatRelativeTime } from "@/lib/utils";
-import type { NotificationItem } from "@/types/api";
+import { useGetInboxQuery, useMarkNotificationsReadMutation } from "@/frontend/api/services/workspace-api";
+import { useLivePolling } from "@/frontend/hooks/useLivePolling";
+import { useAppActions } from "@/frontend/store/hooks";
+import { Avatar } from "@/frontend/components/ui/Badges";
+import { cn, formatRelativeTime } from "@/shared/utils";
+import type { NotificationItem } from "@/shared/types/api";
 
 export default function NotificationsPage() {
   const { openTicket, toast } = useAppActions();
@@ -140,7 +140,7 @@ export default function NotificationsPage() {
           ))}
           {emails.length === 0 && (
             <p className="p-10 text-center text-xs text-ink-muted">
-              No queued email notifications. Configure SMTP variables in <code>.env</code> for live delivery.
+              No email notifications yet. An admin can turn on delivery by setting the SMTP variables in <code>.env</code>.
             </p>
           )}
         </section>

@@ -14,13 +14,13 @@ import {
   Typography,
 } from "@mui/material";
 import { AlertOctagon, CalendarRange, Rocket, Tag, Zap } from "lucide-react";
-import { useGetProjectQuery, useGetReleasesQuery, useGetSprintsQuery } from "@/api/services/projects-api";
-import { useGetTicketsQuery } from "@/api/services/tickets-api";
-import { useAppActions } from "@/store/hooks";
-import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { MissingRecord } from "@/components/ui/LoadError";
-import { AvatarStack, TypeIcon } from "@/components/ui/Badges";
-import type { ReleaseDTO, SprintDTO, TicketCardDTO } from "@/types";
+import { useGetProjectQuery, useGetReleasesQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
+import { useGetTicketsQuery } from "@/frontend/api/services/tickets-api";
+import { useAppActions } from "@/frontend/store/hooks";
+import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
+import { MissingRecord } from "@/frontend/components/ui/LoadError";
+import { AvatarStack, TypeIcon } from "@/frontend/components/ui/Badges";
+import type { ReleaseDTO, SprintDTO, TicketCardDTO } from "@/shared/types";
 
 // Stable fallbacks, so the memos below don't rerun while data loads
 const NO_SPRINTS: SprintDTO[] = [];

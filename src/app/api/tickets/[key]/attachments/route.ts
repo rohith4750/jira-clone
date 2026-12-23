@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import path from "path";
 import fs from "fs/promises";
 import crypto from "crypto";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { logActivity } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { logActivity, notifyFollowers } from "@/backend/ticket-events";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -27,7 +28,7 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ key: string }> }
 ) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { key } = await context.params;
@@ -36,6 +37,9 @@ export async function POST(
     select: { id: true, key: true, projectId: true },
   });
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, ticket.projectId, "MEMBER");
+  if (denied) return denied;
 
   const formData = await req.formData();
   const file = formData.get("file");
@@ -83,6 +87,15 @@ export async function POST(
     action: "ATTACHMENT_ADDED",
     field: "attachment",
     newValue: safeFilename,
+  });
+
+  await notifyFollowers({
+    ticket,
+    actor: auth.session,
+    audience: "watchers",
+    type: "TICKET_UPDATED",
+    title: `New file on ${ticket.key}`,
+    message: `${auth.session.name} attached ${safeFilename}.`,
   });
 
   return NextResponse.json({ attachment }, { status: 201 });

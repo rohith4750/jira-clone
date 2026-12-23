@@ -1,14 +1,40 @@
+import { createHmac, timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { logActivity } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { logActivity } from "@/backend/ticket-events";
 
 // Matches ticket keys like PYT-12 or PYW-4 in commit messages / PR titles / branches
 const TICKET_KEY_REGEX = /\b([A-Z]{2,8}-\d+)\b/g;
 
+function signatureMatches(rawBody: Buffer, secret: string, signature: string): boolean {
+  const expected = Buffer.from(`sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`);
+  const received = Buffer.from(signature);
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}
+
+/** Projects whose webhook secret signed this request. Only their tickets may be linked. */
+async function findSignedProjectIds(rawBody: Buffer, signature: string | null): Promise<string[]> {
+  if (!signature) return [];
+  const projects = await prisma.project.findMany({
+    where: { githubWebhookSecret: { not: null } },
+    select: { id: true, githubWebhookSecret: true },
+  });
+  return projects
+    .filter((p) => p.githubWebhookSecret && signatureMatches(rawBody, p.githubWebhookSecret, signature))
+    .map((p) => p.id);
+}
+
 export async function POST(req: NextRequest) {
   try {
+    // GitHub signs the exact bytes it sent, so verify before parsing
+    const rawBody = Buffer.from(await req.arrayBuffer());
+    const projectIds = await findSignedProjectIds(rawBody, req.headers.get("x-hub-signature-256"));
+    if (projectIds.length === 0) {
+      return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
+    }
+
     const eventType = req.headers.get("x-github-event") || "push";
-    const payload = await req.json();
+    const payload = JSON.parse(rawBody.toString("utf8"));
     const linkedKeys: string[] = [];
 
     if (eventType === "push" && Array.isArray(payload.commits)) {
@@ -16,7 +42,7 @@ export async function POST(req: NextRequest) {
         const message = String(commit.message || "");
         const keys = Array.from(new Set(message.match(TICKET_KEY_REGEX) || []));
         for (const key of keys) {
-          const ticket = await prisma.ticket.findUnique({ where: { key } });
+          const ticket = await prisma.ticket.findFirst({ where: { key, projectId: { in: projectIds } } });
           if (!ticket) continue;
           await prisma.githubLink.create({
             data: {
@@ -49,7 +75,7 @@ export async function POST(req: NextRequest) {
         pr.merged ? "MERGED" : pr.state === "closed" ? "CLOSED" : "OPEN";
 
       for (const key of keys) {
-        const ticket = await prisma.ticket.findUnique({ where: { key } });
+        const ticket = await prisma.ticket.findFirst({ where: { key, projectId: { in: projectIds } } });
         if (!ticket) continue;
         await prisma.githubLink.create({
           data: {

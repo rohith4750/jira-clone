@@ -4,11 +4,12 @@ import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { AlertOctagon, Loader2, RotateCcw, Search } from "lucide-react";
-import { useGetProjectsQuery } from "@/api/services/projects-api";
-import { useBulkUpdateTicketsMutation, useGetTicketsQuery } from "@/api/services/tickets-api";
-import { useGetUsersQuery } from "@/api/services/workspace-api";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
+import { skipToken } from "@reduxjs/toolkit/query";
+import { useGetProjectsQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
+import { useBulkUpdateTicketsMutation, useGetTicketsQuery } from "@/frontend/api/services/tickets-api";
+import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { useDebouncedValue } from "@/frontend/hooks/useDebouncedValue";
+import { useAppActions } from "@/frontend/store/hooks";
 import {
   AvatarStack,
   BlockedBadge,
@@ -17,8 +18,9 @@ import {
   StatusPill,
   StoryPointsBadge,
   TypeIcon,
-} from "@/components/ui/Badges";
-import { cn } from "@/lib/utils";
+} from "@/frontend/components/ui/Badges";
+import { roleAtLeast } from "@/shared/roles";
+import { cn } from "@/shared/utils";
 
 export default function SearchPage() {
   return (
@@ -30,30 +32,25 @@ export default function SearchPage() {
 
 function SearchContent() {
   const params = useSearchParams();
-  const { user } = useCurrentUser();
   const { openTicket, toast } = useAppActions();
   const { data: projects = [] } = useGetProjectsQuery({ compact: true });
   const { data: users = [] } = useGetUsersQuery();
   const [bulkUpdate, { isLoading: bulkApplying }] = useBulkUpdateTicketsMutation();
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [bulkPriority, setBulkPriority] = useState("");
-  const [bulkAssignee, setBulkAssignee] = useState("");
 
-  const canEdit = user && user.role !== "VIEWER";
+  const editableProjectIds = new Set(projects.filter((p) => roleAtLeast(p.myRole, "MEMBER")).map((p) => p.id));
 
   function toggleSelect(id: string) {
     setSelectedIds((curr) => (curr.includes(id) ? curr.filter((x) => x !== id) : [...curr, id]));
   }
 
   async function applyBulk(payload: Record<string, unknown>, msg: string) {
-    if (selectedIds.length === 0) return;
-    const { error } = await bulkUpdate({ ticketIds: selectedIds, ...payload });
+    if (selected.length === 0) return;
+    const { data, error } = await bulkUpdate({ ticketIds: selected.map((t) => t.id), ...payload });
     if (error) return;
-    toast(`${msg} (${selectedIds.length} tickets)`);
+    toast(data.count === 0 ? "No changes needed" : `${msg} (${data.count} ticket${data.count === 1 ? "" : "s"})`);
     setSelectedIds([]);
-    setBulkPriority("");
-    setBulkAssignee("");
   }
 
   const [q, setQ] = useState(params.get("q") || "");
@@ -85,6 +82,16 @@ function SearchContent() {
   const { currentData, isFetching } = useGetTicketsQuery(activeFilters);
   const tickets = currentData ?? [];
   const loading = isFetching && !currentData;
+
+  // Only tickets that are listed and editable, so a bulk change never touches one that is out of sight
+  const editable = tickets.filter((t) => editableProjectIds.has(t.projectId));
+  const selected = editable.filter((t) => selectedIds.includes(t.id));
+  // Statuses and sprints belong to a project, so they can be set only within one
+  const bulkProject = selected.every((t) => t.projectId === selected[0]?.projectId)
+    ? projects.find((p) => p.id === selected[0]?.projectId)
+    : undefined;
+  const assignable = users.filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.name }));
+  const { currentData: bulkSprints = [] } = useGetSprintsQuery(bulkProject?.key ?? skipToken);
 
   function resetFilters() {
     setQ("");
@@ -228,72 +235,60 @@ function SearchContent() {
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-xs font-medium text-ink-muted">
           <div className="flex items-center gap-2.5">
-            {canEdit && tickets.length > 0 && (
+            {editable.length > 0 && (
               <input
                 type="checkbox"
-                checked={selectedIds.length === tickets.length && tickets.length > 0}
-                onChange={(e) => setSelectedIds(e.target.checked ? tickets.map((t) => t.id) : [])}
+                checked={selected.length === editable.length}
+                onChange={(e) => setSelectedIds(e.target.checked ? editable.map((t) => t.id) : [])}
                 aria-label="Select all tickets"
               />
             )}
             <span>
               {loading ? "Searching…" : `${tickets.length} matching ticket${tickets.length === 1 ? "" : "s"}`}
-              {selectedIds.length > 0 && (
-                <strong className="ml-2 text-[#1a6fbe]">· {selectedIds.length} selected</strong>
+              {selected.length > 0 && (
+                <strong className="ml-2 text-[#1a6fbe]">· {selected.length} selected</strong>
               )}
             </span>
           </div>
 
           {/* Bulk Action Bar */}
-          {canEdit && selectedIds.length > 0 && (
+          {selected.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <TextField
-                select
-                size="small"
-                value={bulkPriority}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setBulkPriority(val);
-                  if (val) applyBulk({ priority: val }, `Priority set to ${val}`);
-                }}
-                slotProps={{ select: { displayEmpty: true } }}
-                sx={{ minWidth: 135 }}
+              <BulkSelect
+                label="Set Status…"
+                disabled={bulkApplying || !bulkProject}
+                title={bulkProject ? undefined : "Select tickets from one project to change their status"}
+                options={(bulkProject?.statuses ?? []).map((s) => ({ value: s.id, label: s.name }))}
+                onPick={(id, name) => applyBulk({ statusId: id }, `Moved to ${name}`)}
+              />
+              <BulkSelect
+                label="Set Priority…"
                 disabled={bulkApplying}
-              >
-                <MenuItem value="">Set Priority…</MenuItem>
-                <MenuItem value="CRITICAL">Critical</MenuItem>
-                <MenuItem value="HIGH">High</MenuItem>
-                <MenuItem value="MEDIUM">Medium</MenuItem>
-                <MenuItem value="LOW">Low</MenuItem>
-              </TextField>
-              <TextField
-                select
-                size="small"
-                value={bulkAssignee}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setBulkAssignee(val);
-                  if (val) applyBulk({ addAssigneeId: val }, "Assignee added");
-                }}
-                slotProps={{ select: { displayEmpty: true } }}
-                sx={{ minWidth: 145 }}
+                options={["Critical", "High", "Medium", "Low"].map((p) => ({ value: p.toUpperCase(), label: p }))}
+                onPick={(priority, name) => applyBulk({ priority }, `Priority set to ${name}`)}
+              />
+              <BulkSelect
+                label="Assign To…"
                 disabled={bulkApplying}
-              >
-                <MenuItem value="">+ Add Assignee…</MenuItem>
-                {users.map((u) => (
-                  <MenuItem key={u.id} value={u.id}>
-                    {u.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <button
-                type="button"
+                options={[{ value: "", label: "Unassigned" }, ...assignable]}
+                onPick={(id, name) => applyBulk({ assigneeId: id || null }, id ? `Assigned to ${name}` : "Unassigned")}
+              />
+              <BulkSelect
+                label="+ Add Assignee…"
                 disabled={bulkApplying}
-                onClick={() => applyBulk({ sprintId: "backlog" }, "Moved to Backlog")}
-                className="btn-secondary text-xs"
-              >
-                Move to Backlog
-              </button>
+                options={assignable}
+                onPick={(id, name) => applyBulk({ addAssigneeId: id }, `Added ${name}`)}
+              />
+              <BulkSelect
+                label="Move To Sprint…"
+                disabled={bulkApplying}
+                title={bulkProject ? undefined : "Select tickets from one project to choose a sprint"}
+                options={[
+                  { value: "backlog", label: "Backlog" },
+                  ...bulkSprints.filter((s) => s.status !== "COMPLETED").map((s) => ({ value: s.id, label: s.name })),
+                ]}
+                onPick={(id, name) => applyBulk({ sprintId: id }, `Moved to ${name}`)}
+              />
               <button
                 type="button"
                 onClick={() => setSelectedIds([])}
@@ -318,7 +313,7 @@ function SearchContent() {
                   selectedIds.includes(t.id) && "bg-[#eaf3fb]/70 dark:bg-[#0a3a66]/35"
                 )}
               >
-                {canEdit && (
+                {editableProjectIds.has(t.projectId) && (
                   <input
                     type="checkbox"
                     checked={selectedIds.includes(t.id)}
@@ -373,6 +368,43 @@ function SearchContent() {
         )}
       </section>
     </div>
+  );
+}
+
+/** A menu that applies the picked option at once and then shows its label again. */
+function BulkSelect({
+  label,
+  options,
+  onPick,
+  disabled,
+  title,
+}: {
+  label: string;
+  options: Array<{ value: string; label: string }>;
+  onPick: (value: string, label: string) => void;
+  disabled: boolean;
+  title?: string;
+}) {
+  return (
+    <span title={title}>
+      <TextField
+        select
+        size="small"
+        value=""
+        disabled={disabled}
+        sx={{ minWidth: 140 }}
+        slotProps={{
+          select: { displayEmpty: true, renderValue: () => label, inputProps: { "aria-label": label } },
+        }}
+      >
+        {/* The value stays "", so picking is handled per option. This also lets "" itself be an option. */}
+        {options.map((o) => (
+          <MenuItem key={o.value} value={o.value} selected={false} onClick={() => onPick(o.value, o.label)}>
+            {o.label}
+          </MenuItem>
+        ))}
+      </TextField>
+    </span>
   );
 }
 

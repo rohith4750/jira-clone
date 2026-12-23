@@ -1,19 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
-import { updateReleaseSchema } from "@/lib/validations";
-import { dispatchSlackEvent, logActivity } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { updateReleaseSchema } from "@/backend/validations";
+import { dispatchSlackEvent, logActivity } from "@/backend/ticket-events";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
   const existing = await prisma.release.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: "Release not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MANAGER");
+  if (denied) return denied;
 
   const body = await req.json();
   const parsed = updateReleaseSchema.safeParse(body);
@@ -56,10 +60,16 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
+  const existing = await prisma.release.findUnique({ where: { id }, select: { projectId: true } });
+  if (!existing) return NextResponse.json({ error: "Release not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MANAGER");
+  if (denied) return denied;
+
   await prisma.release.delete({ where: { id } });
   return NextResponse.json({ ok: true });
 }

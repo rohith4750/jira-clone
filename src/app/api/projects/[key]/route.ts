@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { updateProjectSchema } from "@/lib/validations";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { denyUnlessProjectRole, getProjectRole } from "@/backend/project-access";
+import { roleAtLeast } from "@/shared/roles";
+import { updateProjectSchema } from "@/backend/validations";
 
 export async function GET(
   _req: NextRequest,
@@ -32,6 +34,7 @@ export async function GET(
       },
       automationRules: { orderBy: { createdAt: "desc" } },
       intakeForms: { orderBy: { createdAt: "desc" } },
+      customFields: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
       slackLogs: { orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
@@ -40,9 +43,15 @@ export async function GET(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
+  const myRole = await getProjectRole(auth.session, project.id);
+  const { githubWebhookSecret, ...safeProject } = project;
   return NextResponse.json({
     project: {
-      ...project,
+      ...safeProject,
+      myRole,
+      // Anyone with this address can post to the Slack channel
+      slackWebhookUrl: roleAtLeast(myRole, "MANAGER") ? project.slackWebhookUrl : null,
+      githubWebhookSecretSet: Boolean(githubWebhookSecret),
       slackEvents: (() => {
         try {
           return JSON.parse(project.slackEvents || "[]");
@@ -58,7 +67,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ key: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { key } = await context.params;
@@ -75,6 +84,9 @@ export async function PATCH(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
+  const denied = await denyUnlessProjectRole(auth.session, existing.id, "MANAGER");
+  if (denied) return denied;
+
   const { slackEvents, ...rest } = parsed.data;
   const project = await prisma.project.update({
     where: { id: existing.id },
@@ -88,7 +100,10 @@ export async function PATCH(
     },
   });
 
-  return NextResponse.json({ project });
+  const { githubWebhookSecret, ...safeProject } = project;
+  return NextResponse.json({
+    project: { ...safeProject, githubWebhookSecretSet: Boolean(githubWebhookSecret) },
+  });
 }
 
 export async function DELETE(

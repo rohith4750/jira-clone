@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import path from "path";
 import fs from "fs/promises";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
 
 export async function GET(
   req: NextRequest,
@@ -41,12 +42,15 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
-  const attachment = await prisma.attachment.findUnique({ where: { id } });
+  const attachment = await prisma.attachment.findUnique({ where: { id }, include: { ticket: { select: { projectId: true } } } });
   if (!attachment) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, attachment.ticket.projectId, "MEMBER");
+  if (denied) return denied;
 
   const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || "./uploads");
   const filePath = path.join(uploadDir, path.basename(attachment.storedName));

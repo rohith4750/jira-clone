@@ -21,13 +21,13 @@ import {
   Typography,
 } from "@mui/material";
 import { Check, Minus, Pencil, Plus, Shield, Trash2, Users } from "lucide-react";
-import { useGetUsersQuery, useUpdateUserMutation } from "@/api/services/workspace-api";
-import { useAppActions, useCurrentUser } from "@/store/hooks";
-import { Avatar, RoleBadge } from "@/components/ui/Badges";
-import { DeleteUserDialog } from "@/components/users/DeleteUserDialog";
-import { UserFormModal } from "@/components/users/UserFormModal";
-import { PERMISSION_MATRIX } from "@/lib/constants";
-import type { SafeUser } from "@/types";
+import { useGetUsersQuery, useUpdateUserMutation } from "@/frontend/api/services/workspace-api";
+import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
+import { Avatar, RoleBadge } from "@/frontend/components/ui/Badges";
+import { DeleteUserDialog } from "@/frontend/components/users/DeleteUserDialog";
+import { UserFormModal } from "@/frontend/components/users/UserFormModal";
+import { PERMISSION_MATRIX } from "@/shared/constants";
+import type { SafeUser } from "@/shared/types";
 import { UserRole } from "@prisma/client";
 
 export default function UsersPage() {

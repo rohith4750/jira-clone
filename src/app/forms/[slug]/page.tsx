@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { CheckCircle2, Loader2, Send } from "lucide-react";
-import { getErrorMessage, isNotFound } from "@/api/errors";
-import { useGetPublicFormQuery, workspaceApi } from "@/api/services/workspace-api";
-import { PyTicketLogo } from "@/components/ui/Logo";
-import { useAppDispatch } from "@/store/hooks";
+import { getErrorMessage, isNotFound } from "@/frontend/api/errors";
+import { useGetPublicFormQuery, workspaceApi } from "@/frontend/api/services/workspace-api";
+import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { useAppDispatch } from "@/frontend/store/hooks";
 
 export default function PublicIntakeFormPage() {
   const params = useParams<{ slug: string }>();

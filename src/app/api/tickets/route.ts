@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { Prisma, TicketPriority, TicketType } from "@prisma/client";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
-import { createTicketSchema } from "@/lib/validations";
-import { resolveLabelIds } from "@/lib/ticket-labels";
-import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/lib/ticket-queries";
-import { resolvePlacement } from "@/lib/ticket-hierarchy";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
+import { resolveCustomFields, saveCustomFields } from "@/backend/custom-fields";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { createTicketSchema } from "@/backend/validations";
+import { resolveLabelIds } from "@/backend/ticket-labels";
+import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
+import { resolvePlacement } from "@/backend/ticket-hierarchy";
 import {
   captureSprintSnapshot,
   createNotification,
   dispatchSlackEvent,
   logActivity,
   runAutomations,
-} from "@/lib/ticket-events";
+} from "@/backend/ticket-events";
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiAuth();
@@ -38,6 +40,9 @@ export async function GET(req: NextRequest) {
   const limit = Math.min(Number(searchParams.get("limit") || 200), 500);
 
   const where: Prisma.TicketWhereInput = {};
+  // Each filter with alternatives adds its own entry, so filters combine instead of replacing each other
+  const and: Prisma.TicketWhereInput[] = [];
+  where.AND = and;
 
   if (projectId) where.projectId = projectId;
   if (projectKey) {
@@ -50,20 +55,16 @@ export async function GET(req: NextRequest) {
   }
   if (statusId && statusId !== "all") where.statusId = statusId;
   if (mineOnly) {
-    where.OR = [
-      { assignees: { some: { userId: auth.session.userId } } },
-      { assigneeId: auth.session.userId },
-    ];
+    and.push({
+      OR: [
+        { assignees: { some: { userId: auth.session.userId } } },
+        { assigneeId: auth.session.userId },
+      ],
+    });
   } else if (unassignedOnly) {
-    where.AND = [
-      { assigneeId: null },
-      { assignees: { none: {} } },
-    ];
+    and.push({ assigneeId: null }, { assignees: { none: {} } });
   } else if (assigneeId && assigneeId !== "all") {
-    where.OR = [
-      { assignees: { some: { userId: assigneeId } } },
-      { assigneeId },
-    ];
+    and.push({ OR: [{ assignees: { some: { userId: assigneeId } } }, { assigneeId }] });
   }
   if (type) where.type = type;
   else if (!includeSubtasks && !q && !epicId && !releaseId) {
@@ -80,12 +81,15 @@ export async function GET(req: NextRequest) {
     where.status = { category: { not: "DONE" } };
   }
   if (q) {
-    where.OR = [
-      { key: { contains: q, mode: "insensitive" } },
-      { title: { contains: q, mode: "insensitive" } },
-      { description: { contains: q, mode: "insensitive" } },
-      { comments: { some: { body: { contains: q, mode: "insensitive" } } } },
-    ];
+    and.push({
+      OR: [
+        { key: { contains: q, mode: "insensitive" } },
+        { title: { contains: q, mode: "insensitive" } },
+        { description: { contains: q, mode: "insensitive" } },
+        { comments: { some: { body: { contains: q, mode: "insensitive" } } } },
+        { customFieldValues: { some: { value: { contains: q, mode: "insensitive" }, field: { type: { not: "CHECKBOX" } } } } },
+      ],
+    });
   }
 
   const rawTickets = await prisma.ticket.findMany({
@@ -104,7 +108,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const body = await req.json();
@@ -121,6 +125,9 @@ export async function POST(req: NextRequest) {
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
+
+  const denied = await denyUnlessProjectRole(auth.session, project.id, "MEMBER");
+  if (denied) return denied;
 
   const { placement, error: placementError } = await resolvePlacement({
     projectId: project.id,
@@ -145,6 +152,14 @@ export async function POST(req: NextRequest) {
   }
 
   const targetStatus = project.statuses.find((s) => s.id === statusId);
+  if (!targetStatus) {
+    return NextResponse.json({ error: "Status not found in this project" }, { status: 400 });
+  }
+
+  const customFields = await resolveCustomFields(project.id, data.customFields ?? {});
+  if (!customFields.changes) {
+    return NextResponse.json({ error: customFields.error }, { status: 400 });
+  }
 
   const assigneeIds = Array.from(
     new Set(
@@ -173,7 +188,7 @@ export async function POST(req: NextRequest) {
       _max: { rank: true },
     });
 
-    return tx.ticket.create({
+    const ticket = await tx.ticket.create({
       data: {
         number,
         key,
@@ -187,9 +202,10 @@ export async function POST(req: NextRequest) {
         assigneeId: primaryAssigneeId,
         reporterId: auth.session.userId,
         storyPoints: data.storyPoints ?? null,
+        originalEstimateMins: data.originalEstimateMins ?? null,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
         rank: (maxRank._max.rank ?? 0) + 1,
-        resolvedAt: targetStatus?.category === "DONE" ? new Date() : null,
+        resolvedAt: targetStatus.category === "DONE" ? new Date() : null,
         ...(assigneeIds.length > 0
           ? {
               assignees: {
@@ -207,6 +223,8 @@ export async function POST(req: NextRequest) {
       },
       include: TICKET_CARD_INCLUDE,
     });
+    await saveCustomFields(tx, ticket.id, customFields.changes);
+    return ticket;
   });
 
   await logActivity({

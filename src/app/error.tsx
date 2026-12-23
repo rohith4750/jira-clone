@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { isStaleBuildError, reloadForNewBuild } from "@/lib/stale-build";
+import { isStaleBuildError, reloadForNewBuild } from "@/frontend/lib/stale-build";
 
 /** Shown when a page crashes. Reloads by itself, once, if the page's files are from an old build. */
 export default function ErrorPage({ error }: { error: Error & { digest?: string } }) {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { updateUserSchema } from "@/lib/validations";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { updateUserSchema } from "@/backend/validations";
 
 export async function PATCH(
   req: NextRequest,

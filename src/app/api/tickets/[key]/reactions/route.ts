@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
 
 const ALLOWED_EMOJIS = new Set(["👍", "✅", "👀", "🚀", "❤️"]);
 

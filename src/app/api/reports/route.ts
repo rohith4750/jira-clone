@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eachDayOfInterval, format } from "date-fns";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
-import { computeBlockedInfo } from "@/lib/ticket-events";
-import { csvEscape } from "@/lib/utils";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
+import { computeBlockedInfo } from "@/backend/ticket-events";
+import { csvEscape } from "@/shared/utils";
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiAuth();
@@ -144,7 +144,10 @@ export async function GET(req: NextRequest) {
     name: s.name.replace(/—.*$/, "").trim(),
     fullName: s.name,
     status: s.status,
-    committed: s.tickets.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0),
+    // Unfinished tickets leave a completed sprint, so its total comes from the snapshot taken just before
+    committed:
+      (s.status === "COMPLETED" ? s.snapshots[s.snapshots.length - 1]?.totalPoints : undefined) ??
+      s.tickets.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0),
     completed: s.tickets
       .filter((t) => t.status.category === "DONE")
       .reduce((sum, t) => sum + (t.storyPoints ?? 0), 0),

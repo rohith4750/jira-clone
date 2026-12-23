@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { createCommentSchema } from "@/lib/validations";
-import { extractMentions } from "@/lib/utils";
-import { createNotification, logActivity, runAutomations } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { createCommentSchema } from "@/backend/validations";
+import { extractMentions } from "@/shared/utils";
+import { createNotification, logActivity, notifyFollowers, runAutomations } from "@/backend/ticket-events";
 
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ key: string }> }
 ) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { key } = await context.params;
@@ -18,6 +19,9 @@ export async function POST(
     select: { id: true, key: true, title: true, projectId: true, assigneeId: true, reporterId: true },
   });
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, ticket.projectId, "MEMBER");
+  if (denied) return denied;
 
   const body = await req.json();
   const parsed = createCommentSchema.safeParse(body);
@@ -73,22 +77,17 @@ export async function POST(
     }
   }
 
-  // Notify assignee & reporter if not already notified
-  for (const recipientId of [ticket.assigneeId, ticket.reporterId]) {
-    if (recipientId && !notifiedUserIds.has(recipientId)) {
-      notifiedUserIds.add(recipientId);
-      await createNotification({
-        userId: recipientId,
-        actorId: auth.session.userId,
-        ticketId: ticket.id,
-        ticketKey: ticket.key,
-        type: "COMMENTED",
-        title: `New comment on ${ticket.key}`,
-        message: `${auth.session.name}: ${parsed.data.body.trim().slice(0, 160)}`,
-        skipSelf: true,
-      });
-    }
-  }
+  // Everyone else who follows the ticket. A mention already covers the comment.
+  await notifyFollowers({
+    ticket,
+    actor: auth.session,
+    audience: "assignees and watchers",
+    also: [ticket.reporterId],
+    except: notifiedUserIds,
+    type: "COMMENTED",
+    title: `New comment on ${ticket.key}`,
+    message: `${auth.session.name}: ${parsed.data.body.trim().slice(0, 160)}`,
+  });
 
   await runAutomations({
     projectId: ticket.projectId,
@@ -103,14 +102,17 @@ export async function POST(
 }
 
 export async function DELETE(req: NextRequest) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Comment id required" }, { status: 400 });
 
-  const comment = await prisma.comment.findUnique({ where: { id } });
+  const comment = await prisma.comment.findUnique({ where: { id }, include: { ticket: { select: { projectId: true } } } });
   if (!comment) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, comment.ticket.projectId, "MEMBER");
+  if (denied) return denied;
 
   if (comment.authorId !== auth.session.userId && auth.session.role !== "ADMIN") {
     return NextResponse.json({ error: "Not authorized to delete this comment" }, { status: 403 });

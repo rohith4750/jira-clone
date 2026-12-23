@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { logActivity } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { logActivity } from "@/backend/ticket-events";
+import { formatDuration } from "@/shared/sla";
 
 export async function GET(
   _req: NextRequest,
@@ -47,7 +49,7 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ key: string }> }
 ) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { key } = await context.params;
@@ -56,6 +58,9 @@ export async function POST(
     select: { id: true, key: true, projectId: true },
   });
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, ticket.projectId, "MEMBER");
+  if (denied) return denied;
 
   const body = await req.json();
   const hours = Number(body?.hours || 0);
@@ -91,12 +96,31 @@ export async function POST(
 }
 
 export async function DELETE(req: NextRequest) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
-  await prisma.$executeRawUnsafe(`DELETE FROM "WorkLog" WHERE "id" = $1`, id);
+  const workLog = await prisma.workLog.findUnique({
+    where: { id },
+    select: { userId: true, minutes: true, ticket: { select: { id: true, projectId: true } } },
+  });
+  if (!workLog) return NextResponse.json({ error: "Time log not found" }, { status: 404 });
+
+  // Your own time, or anyone's if you manage the project
+  const own = workLog.userId === auth.session.userId;
+  const denied = await denyUnlessProjectRole(auth.session, workLog.ticket.projectId, own ? "MEMBER" : "MANAGER");
+  if (denied) return denied;
+
+  await prisma.workLog.delete({ where: { id } });
+  await logActivity({
+    ticketId: workLog.ticket.id,
+    projectId: workLog.ticket.projectId,
+    actorId: auth.session.userId,
+    action: "WORKLOG_REMOVED",
+    field: "timeLogged",
+    oldValue: formatDuration(workLog.minutes),
+  });
   return NextResponse.json({ ok: true });
 }

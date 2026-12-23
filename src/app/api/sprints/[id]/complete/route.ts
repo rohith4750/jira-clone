@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
-import { completeSprintSchema } from "@/lib/validations";
-import { captureSprintSnapshot, dispatchSlackEvent, logActivity } from "@/lib/ticket-events";
-import { moveToSprint } from "@/lib/ticket-hierarchy";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { completeSprintSchema } from "@/backend/validations";
+import { captureSprintSnapshot, dispatchSlackEvent, logActivity } from "@/backend/ticket-events";
+import { moveToSprint } from "@/backend/ticket-hierarchy";
 
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
@@ -24,6 +25,9 @@ export async function POST(
     },
   });
   if (!sprint) return NextResponse.json({ error: "Sprint not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, sprint.projectId, "MANAGER");
+  if (denied) return denied;
 
   const body = await req.json();
   const parsed = completeSprintSchema.safeParse(body);

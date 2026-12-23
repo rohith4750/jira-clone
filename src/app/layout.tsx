@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { AppProvider } from "@/components/providers/AppProvider";
+import { AppProvider } from "@/frontend/components/providers/AppProvider";
 
 export const metadata: Metadata = {
   title: "PyTicket — Issue Tracking & Agile Workspace",

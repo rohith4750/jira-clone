@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { getSession } from "@/backend/auth";
+import prisma from "@/backend/prisma";
 
 export async function GET() {
   const noStore = { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } };

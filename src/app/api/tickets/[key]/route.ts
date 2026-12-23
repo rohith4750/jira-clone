@@ -1,17 +1,22 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import prisma from "@/lib/prisma";
-import { hasMinRole, requireApiAuth, SAFE_USER_SELECT } from "@/lib/auth";
-import { updateTicketSchema } from "@/lib/validations";
-import { resolveLabelIds } from "@/lib/ticket-labels";
-import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/lib/ticket-queries";
-import { moveToSprint, resolvePlacement } from "@/lib/ticket-hierarchy";
+import prisma from "@/backend/prisma";
+import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { resolveCustomFields, saveCustomFields } from "@/backend/custom-fields";
+import { denyUnlessProjectRole, getProjectRole } from "@/backend/project-access";
+import { formatDuration } from "@/shared/sla";
+import { updateTicketSchema } from "@/backend/validations";
+import { resolveLabelIds } from "@/backend/ticket-labels";
+import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
+import { moveToSprint, resolvePlacement } from "@/backend/ticket-hierarchy";
+import { findBlockedMove } from "@/backend/workflow-rules";
 import {
   captureSprintSnapshot,
   createNotification,
   dispatchSlackEvent,
   logActivity,
+  notifyFollowers,
   runAutomations,
-} from "@/lib/ticket-events";
+} from "@/backend/ticket-events";
 
 async function findTicketByKeyOrId(keyOrId: string) {
   return prisma.ticket.findFirst({
@@ -86,6 +91,7 @@ export async function GET(
       githubLinks: {
         orderBy: { createdAt: "desc" },
       },
+      customFieldValues: { select: { fieldId: true, value: true } },
       activityLogs: {
         include: { actor: { select: SAFE_USER_SELECT } },
         orderBy: { createdAt: "desc" },
@@ -125,7 +131,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ key: string }> }
 ) {
-  const auth = await requireApiAuth("MEMBER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { key } = await context.params;
@@ -145,6 +151,9 @@ export async function PATCH(
     return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
   }
 
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MEMBER");
+  if (denied) return denied;
+
   const body = await req.json();
   const parsed = updateTicketSchema.safeParse(body);
   if (!parsed.success) {
@@ -161,14 +170,6 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid target workflow status" }, { status: 400 });
     }
 
-    const rules = await prisma.workflowRule.findMany({
-      where: {
-        projectId: existing.projectId,
-        toStatusId: targetStatus.id,
-        OR: [{ fromStatusId: existing.statusId }, { fromStatusId: null }],
-      },
-    });
-
     const effectiveAssignee =
       data.assigneeIds !== undefined
         ? data.assigneeIds[0] ?? null
@@ -176,43 +177,23 @@ export async function PATCH(
         ? data.assigneeId
         : existing.assigneeId;
 
-    for (const rule of rules) {
-      if (rule.requiredRole && !hasMinRole(auth.session.role, rule.requiredRole)) {
-        return NextResponse.json(
-          {
-            error:
-              rule.description ||
-              `Moving to "${targetStatus.name}" requires ${rule.requiredRole} role.`,
-          },
-          { status: 403 }
-        );
-      }
-      if (rule.requireAssignee && !effectiveAssignee) {
-        return NextResponse.json(
-          {
-            error:
-              rule.description ||
-              `Assign someone to this ticket before moving to "${targetStatus.name}".`,
-          },
-          { status: 400 }
-        );
-      }
-      if (rule.requireComment && !data.transitionComment?.trim()) {
-        return NextResponse.json(
-          {
-            error:
-              rule.description ||
-              `A transition comment is required to move to "${targetStatus.name}".`,
-          },
-          { status: 400 }
-        );
-      }
+    const blocked = await findBlockedMove([
+      {
+        ticket: existing,
+        toStatusId: targetStatus.id,
+        assigneeId: effectiveAssignee ?? null,
+        comment: data.transitionComment,
+        role: await getProjectRole(auth.session, existing.projectId),
+      },
+    ]);
+    if (blocked) {
+      return NextResponse.json({ error: blocked.error }, { status: blocked.status });
     }
 
     newStatus = targetStatus;
   }
 
-  const { labelIds: requestedLabelIds, transitionComment, dueDate, assigneeIds, type, sprintId, epicId, parentId, ...rest } = data;
+  const { labelIds: requestedLabelIds, transitionComment, dueDate, assigneeIds, type, sprintId, epicId, parentId, customFields: requestedFields, ...rest } = data;
 
   const placementChange = { type, sprintId, epicId, parentId };
   const { placement, error: placementError } = Object.values(placementChange).some((v) => v !== undefined)
@@ -230,6 +211,15 @@ export async function PATCH(
     return NextResponse.json({ error: "One of these labels doesn't belong to this project." }, { status: 400 });
   }
 
+  const customFields = await resolveCustomFields(existing.projectId, requestedFields ?? {});
+  if (!customFields.changes) {
+    return NextResponse.json({ error: customFields.error }, { status: 400 });
+  }
+  const previousValues = new Map(
+    (await prisma.customFieldValue.findMany({ where: { ticketId: existing.id } })).map((v) => [v.fieldId, v.value])
+  );
+  const fieldChanges = customFields.changes.filter((c) => c.value !== (previousValues.get(c.field.id) ?? null));
+
   const normalizedAssigneeIds =
     assigneeIds !== undefined
       ? Array.from(new Set(assigneeIds.filter(Boolean)))
@@ -246,6 +236,7 @@ export async function PATCH(
     if (placement && placement.sprintId !== existing.sprintId) {
       await moveToSprint(tx, [existing.id], placement.sprintId);
     }
+    await saveCustomFields(tx, existing.id, fieldChanges);
     return tx.ticket.update({
       where: { id: existing.id },
       data: {
@@ -386,6 +377,32 @@ export async function PATCH(
     });
   }
 
+  if (data.originalEstimateMins !== undefined && data.originalEstimateMins !== existing.originalEstimateMins) {
+    changes.push({
+      action: "FIELD_UPDATED",
+      field: "originalEstimate",
+      oldValue: existing.originalEstimateMins !== null ? formatDuration(existing.originalEstimateMins) : "None",
+      newValue: data.originalEstimateMins !== null ? formatDuration(data.originalEstimateMins) : "None",
+    });
+  }
+  const oldDueDate = existing.dueDate?.toISOString().slice(0, 10) ?? "None";
+  const newDueDate = updated.dueDate?.toISOString().slice(0, 10) ?? "None";
+  if (oldDueDate !== newDueDate) {
+    changes.push({ action: "FIELD_UPDATED", field: "dueDate", oldValue: oldDueDate, newValue: newDueDate });
+  }
+  if (data.description !== undefined && data.description !== existing.description) {
+    changes.push({ action: "FIELD_UPDATED", field: "description", oldValue: null, newValue: null });
+  }
+  for (const { field, value } of fieldChanges) {
+    const show = (v: string | null | undefined) => (field.type === "CHECKBOX" ? (v ? "Yes" : "No") : v ?? "None");
+    changes.push({
+      action: "FIELD_UPDATED",
+      field: field.name,
+      oldValue: show(previousValues.get(field.id)),
+      newValue: show(value),
+    });
+  }
+
   for (const ch of changes) {
     await logActivity({
       ticketId: existing.id,
@@ -417,26 +434,33 @@ export async function PATCH(
     }
   }
 
+  // The status has its own notification below
+  const otherChanges = changes.filter((ch) => ch.action !== "STATUS_CHANGED");
+  if (otherChanges.length > 0) {
+    await notifyFollowers({
+      ticket: existing,
+      actor: auth.session,
+      audience: "watchers",
+      // Newly added assignees were just told
+      except: (newAssigneeIds ?? []).filter((id) => !prevAssigneeIds.has(id)),
+      type: "TICKET_UPDATED",
+      title: `${existing.key} was updated`,
+      message: `${auth.session.name} updated "${updated.title}": ${otherChanges
+        .map((ch) => (ch.newValue === null ? ch.field : `${ch.field} → ${ch.newValue}`))
+        .join(", ")
+        .slice(0, 400)}`,
+    });
+  }
+
   if (data.statusId && data.statusId !== existing.statusId) {
-    const statusRecipients = new Set<string>(
-      updated.assignees.length > 0
-        ? updated.assignees.map((a) => a.userId)
-        : updated.assigneeId
-        ? [updated.assigneeId]
-        : []
-    );
-    for (const uid of statusRecipients) {
-      await createNotification({
-        userId: uid,
-        actorId: auth.session.userId,
-        ticketId: existing.id,
-        ticketKey: existing.key,
-        type: "STATUS_CHANGED",
-        title: `${existing.key} moved to ${newStatus.name}`,
-        message: `${auth.session.name} moved "${updated.title}" from ${existing.status.name} to ${newStatus.name}.`,
-        skipSelf: true,
-      });
-    }
+    await notifyFollowers({
+      ticket: existing,
+      actor: auth.session,
+      audience: "assignees and watchers",
+      type: "STATUS_CHANGED",
+      title: `${existing.key} moved to ${newStatus.name}`,
+      message: `${auth.session.name} moved "${updated.title}" from ${existing.status.name} to ${newStatus.name}.`,
+    });
 
     // Sent after the response, so saving doesn't wait on Slack
     after(() =>
@@ -509,12 +533,15 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ key: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { key } = await context.params;
   const existing = await findTicketByKeyOrId(key);
   if (!existing) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MANAGER");
+  if (denied) return denied;
 
   await prisma.ticket.delete({ where: { id: existing.id } });
   if (existing.sprintId) await captureSprintSnapshot(existing.sprintId);

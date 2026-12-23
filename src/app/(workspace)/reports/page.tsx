@@ -18,8 +18,8 @@ import {
   YAxis,
 } from "recharts";
 import { AlertOctagon, BarChart3, CheckCircle2, Download, Layers, Loader2, TrendingDown } from "lucide-react";
-import { getErrorMessage } from "@/api/errors";
-import { useGetReportsQuery } from "@/api/services/workspace-api";
+import { getErrorMessage } from "@/frontend/api/errors";
+import { useGetReportsQuery } from "@/frontend/api/services/workspace-api";
 
 export default function ReportsPage() {
   const [pickedProject, setProjectKey] = useState("");

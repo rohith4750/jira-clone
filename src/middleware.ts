@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
-import { getAuthSecretKey } from "@/lib/auth-secret";
+import { getAuthSecretKey } from "@/backend/auth-secret";
 
 const SESSION_COOKIE_NAME = "pyticket_session";
 
-const PUBLIC_PATHS = ["/login", "/register", "/forms/", "/api/auth/", "/api/integrations/github/webhook", "/api/forms/public/"];
+const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/reset-password", "/forms/", "/api/auth/", "/api/integrations/github/webhook", "/api/forms/public/"];
 
 function isPublicPath(pathname: string): boolean {
   if (

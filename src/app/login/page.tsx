@@ -14,11 +14,11 @@ import {
   Typography,
 } from "@mui/material";
 import { ArrowRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
-import { PyTicketLogo } from "@/components/ui/Logo";
-import { getErrorMessage } from "@/api/errors";
-import { useAuthActions } from "@/hooks/useAuthActions";
-import { safeNextPath } from "@/lib/next-path";
-import { useAppActions } from "@/store/hooks";
+import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { getErrorMessage } from "@/frontend/api/errors";
+import { useAuthActions } from "@/frontend/hooks/useAuthActions";
+import { safeNextPath } from "@/frontend/lib/next-path";
+import { useAppActions } from "@/frontend/store/hooks";
 
 export default function LoginPage() {
   return (
@@ -174,6 +174,13 @@ function LoginContent() {
                 },
               }}
             />
+
+            <Link
+              href="/forgot-password"
+              className="-mt-2 self-end text-xs font-semibold text-[#1a6fbe] hover:underline dark:text-[#6face0]"
+            >
+              Forgot password?
+            </Link>
 
             <Button
               type="submit"

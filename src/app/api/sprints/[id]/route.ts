@@ -1,19 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
-import { updateSprintSchema } from "@/lib/validations";
-import { captureSprintSnapshot, dispatchSlackEvent } from "@/lib/ticket-events";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { updateSprintSchema } from "@/backend/validations";
+import { captureSprintSnapshot, dispatchSlackEvent } from "@/backend/ticket-events";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
   const existing = await prisma.sprint.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: "Sprint not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MANAGER");
+  if (denied) return denied;
 
   const body = await req.json();
   const parsed = updateSprintSchema.safeParse(body);
@@ -81,10 +85,16 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
+  const existing = await prisma.sprint.findUnique({ where: { id }, select: { projectId: true } });
+  if (!existing) return NextResponse.json({ error: "Sprint not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, existing.projectId, "MANAGER");
+  if (denied) return denied;
+
   await prisma.ticket.updateMany({ where: { sprintId: id }, data: { sprintId: null } });
   await prisma.sprint.delete({ where: { id } });
   return NextResponse.json({ ok: true });

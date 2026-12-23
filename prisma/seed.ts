@@ -79,7 +79,6 @@ async function main() {
       color: "#4f46e5",
       leadId: admin.id,
       githubRepo: "pycube/pyticket-core",
-      githubWebhookSecret: "whsec_pycube_demo_secret",
       slackChannel: "#pyticket-core",
       slackEnabled: true,
       slackEvents: JSON.stringify(["TICKET_CREATED", "STATUS_CHANGED", "RELEASED", "BLOCKED"]),

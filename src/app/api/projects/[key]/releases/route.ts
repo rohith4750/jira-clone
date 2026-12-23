@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
-import { requireApiAuth } from "@/lib/auth";
-import { createReleaseSchema } from "@/lib/validations";
+import prisma from "@/backend/prisma";
+import { requireApiAuth } from "@/backend/auth";
+import { denyUnlessProjectRole } from "@/backend/project-access";
+import { createReleaseSchema } from "@/backend/validations";
 
 export async function GET(
   _req: NextRequest,
@@ -57,7 +58,7 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ key: string }> }
 ) {
-  const auth = await requireApiAuth("MANAGER");
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { key } = await context.params;
@@ -65,6 +66,9 @@ export async function POST(
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
   });
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectRole(auth.session, project.id, "MANAGER");
+  if (denied) return denied;
 
   const body = await req.json();
   const parsed = createReleaseSchema.safeParse(body);

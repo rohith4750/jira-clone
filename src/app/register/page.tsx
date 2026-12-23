@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
-import { PyTicketLogo } from "@/components/ui/Logo";
-import { getErrorMessage } from "@/api/errors";
-import { useAuthActions } from "@/hooks/useAuthActions";
-import { useAppActions } from "@/store/hooks";
+import { PyTicketLogo } from "@/frontend/components/ui/Logo";
+import { getErrorMessage } from "@/frontend/api/errors";
+import { useAuthActions } from "@/frontend/hooks/useAuthActions";
+import { useAppActions } from "@/frontend/store/hooks";
 
 export default function RegisterPage() {
   const router = useRouter();
