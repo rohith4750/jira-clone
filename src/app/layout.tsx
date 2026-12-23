@@ -3,9 +3,9 @@ import "./globals.css";
 import { AppProvider } from "@/components/providers/AppProvider";
 
 export const metadata: Metadata = {
-  title: "PyTicket · Pycube — Issue Tracking & Agile Workspace",
+  title: "PyTicket — Issue Tracking & Agile Workspace",
   description:
-    "Plan sprints, track tickets across custom workflows, link blockers, ship releases, and monitor velocity with PyTicket by Pycube.",
+    "Plan sprints, track tickets across custom workflows, link blockers, ship releases, and monitor velocity with PyTicket.",
   icons: {
     icon: "/favicon.svg",
   },

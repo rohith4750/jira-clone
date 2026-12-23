@@ -103,7 +103,7 @@ function SearchContent() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Search Tickets</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Find any ticket across every Pycube project by key, title, description, or comment.
+          Find any ticket across every project by key, title, description, or comment.
         </p>
       </div>
 

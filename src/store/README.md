@@ -26,7 +26,9 @@ if (!error) toast("Priority updated");
   mutation lists what it changed (`invalidatesTags`). Never refetch by hand after a save.
 - **Failed saves show a toast by themselves** (`listeners.ts`). Screens only handle success.
 - **Failed loads show one banner** with a Retry button (`LoadErrorBanner`). For a single record, use `MissingRecord`.
-- **Data refreshes** when a tab regains focus or reconnects. If the user changed in another tab, the page reloads.
+- **Data refreshes** when a tab regains focus or reconnects. The board, backlog, inbox and unread badge also poll
+  every 30 s while the tab is visible: pass `useLivePolling()` as the query's options.
+- **Other tabs follow** a sign-in or sign-out at once (`session-channel.ts`). If the user changed, the page reloads.
 - **Calls that carry a password** go through `useAuthActions`, which keeps them out of the store.
 - Use `currentData`, not `data`, when the argument can change, so one project's data never shows under another.
 

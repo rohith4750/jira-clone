@@ -41,7 +41,7 @@ export default function RegisterPage() {
   return (
     <Box sx={{ display: "flex", height: "100dvh", overflow: "hidden", bgcolor: "background.default" }}>
       <Box
-        className="pycube-hero-gradient"
+        className="auth-hero-gradient"
         sx={{
           display: { xs: "none", lg: "flex" },
           width: "44%",
@@ -56,7 +56,7 @@ export default function RegisterPage() {
       >
         <Box sx={{ maxWidth: 360, textAlign: "center" }}>
           <Box sx={{ display: "flex", justifyContent: "center", mb: 3 }}>
-            <PyTicketLogo dark showProductTag={false} className="scale-110" />
+            <PyTicketLogo dark className="scale-110" />
           </Box>
           <Typography
             sx={{ fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "#54cedc", mb: 2 }}
@@ -64,7 +64,7 @@ export default function RegisterPage() {
             PyTicket · Team Onboarding
           </Typography>
           <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.3, color: "#fff", mb: 3 }}>
-            Join your Pycube engineering workspace.
+            Join your team&apos;s workspace.
           </Typography>
           <Box sx={{ maxWidth: 280, mx: "auto", textAlign: "left", display: "flex", flexDirection: "column", gap: 1.25 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, fontSize: "0.78rem", color: "rgba(255,255,255,0.85)" }}>
@@ -78,7 +78,7 @@ export default function RegisterPage() {
           </Box>
         </Box>
         <Typography sx={{ position: "absolute", bottom: 24, fontSize: "0.68rem", color: "rgba(255,255,255,0.45)" }}>
-          © 2026 Pycube · PyTicket Platform
+          © 2026 PyTicket
         </Typography>
       </Box>
 

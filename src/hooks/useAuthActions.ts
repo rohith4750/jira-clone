@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { baseApi } from "@/api/base-api";
 import { authApi } from "@/api/services/auth-api";
 import { workspaceApi } from "@/api/services/workspace-api";
+import { announceSession } from "@/lib/session-channel";
 import { useAppDispatch } from "@/store/hooks";
 
 type Args<T extends (...args: never[]) => unknown> = Parameters<T>[0];
@@ -18,6 +19,7 @@ export function useAuthActions() {
     const startSession = async () => {
       dispatch(baseApi.util.resetApiState());
       await dispatch(authApi.endpoints.getMe.initiate(undefined, { subscribe: false, forceRefetch: true }));
+      announceSession("signed-in");
     };
     return {
       login: async (arg: Args<typeof authApi.endpoints.login.initiate>) => {

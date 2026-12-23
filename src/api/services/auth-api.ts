@@ -14,6 +14,8 @@ type MeResponse = {
 type SignedIn = { user: { name: string } };
 
 export const authApi = baseApi.injectEndpoints({
+  // Hot reload runs this file again; without this, edits to an endpoint are ignored.
+  overrideExisting: process.env.NODE_ENV === "development",
   endpoints: (build) => ({
     getMe: build.query<Me, void>({
       query: () => ({ url: "/auth/me", cache: "no-store" }),
@@ -24,7 +26,7 @@ export const authApi = baseApi.injectEndpoints({
           name: user.name,
           role: user.role,
           title: user.title,
-          department: "Pycube",
+          department: "",
           avatarColor: user.avatarColor,
           isActive: true,
         },

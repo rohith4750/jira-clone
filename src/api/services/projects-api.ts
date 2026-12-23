@@ -14,6 +14,8 @@ interface CompleteSprintInput {
 }
 
 export const projectsApi = baseApi.injectEndpoints({
+  // Hot reload runs this file again; without this, edits to an endpoint are ignored.
+  overrideExisting: process.env.NODE_ENV === "development",
   endpoints: (build) => ({
     /** `compact` leaves out the ticket stats; the sidebar uses it. */
     getProjects: build.query<ProjectSummaryDTO[], { compact?: boolean }>({

@@ -37,6 +37,7 @@ import { MissingRecord } from "@/components/ui/LoadError";
 import { MultiAssigneeSelect } from "@/components/tickets/MultiAssigneeSelect";
 import { LoadingButton } from "@/components/ui/LoadingButton";
 import { useBusy } from "@/hooks/useBusy";
+import { useLivePolling } from "@/hooks/useLivePolling";
 import {
   Avatar,
   AvatarStack,
@@ -59,8 +60,9 @@ export default function BoardPage() {
   const { user } = useCurrentUser();
   const { toast, openTicket, openCreateTicket } = useAppActions();
 
-  const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
-  const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey });
+  const live = useLivePolling();
+  const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey, live);
+  const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey }, live);
   const { data: users = NO_USERS } = useGetUsersQuery();
   const [updateTicket] = useUpdateTicketMutation();
   const [createTicket] = useCreateTicketMutation();

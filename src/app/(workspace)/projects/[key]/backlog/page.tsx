@@ -38,6 +38,7 @@ import { ProjectHeader } from "@/components/projects/ProjectHeader";
 import { MissingRecord } from "@/components/ui/LoadError";
 import { LoadingButton } from "@/components/ui/LoadingButton";
 import { useBusy } from "@/hooks/useBusy";
+import { useLivePolling } from "@/hooks/useLivePolling";
 import {
   AvatarStack,
   BlockedBadge,
@@ -60,9 +61,10 @@ export default function BacklogPage() {
   const { user } = useCurrentUser();
   const { toast, openTicket, openCreateTicket } = useAppActions();
 
+  const live = useLivePolling();
   const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
-  const { currentData: sprints = [], isLoading: sprintsLoading } = useGetSprintsQuery(projectKey);
-  const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey });
+  const { currentData: sprints = [], isLoading: sprintsLoading } = useGetSprintsQuery(projectKey, live);
+  const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey }, live);
   const loading = (projectFetching && !project) || sprintsLoading || ticketsLoading;
   const [createSprint] = useCreateSprintMutation();
   const [updateSprint] = useUpdateSprintMutation();

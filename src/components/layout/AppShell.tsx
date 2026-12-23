@@ -50,13 +50,15 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useLogoutMutation } from "@/api/services/auth-api";
+import { useGetMeQuery, useLogoutMutation } from "@/api/services/auth-api";
 import { useGetProjectsQuery } from "@/api/services/projects-api";
 import { useAppActions, useAppDispatch, useAppSelector, useCurrentUser } from "@/store/hooks";
 import { uiActions } from "@/store/ui-slice";
 import { LoadErrorBanner } from "@/components/ui/LoadError";
 import { PyTicketLogo } from "@/components/ui/Logo";
 import { Avatar } from "@/components/ui/Badges";
+import { useLivePolling } from "@/hooks/useLivePolling";
+import { announceSession } from "@/lib/session-channel";
 import { cn } from "@/lib/utils";
 
 const CommandPalette = dynamic(
@@ -81,6 +83,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const dispatch = useAppDispatch();
   const { user, unreadCount } = useCurrentUser();
+  // Keeps the unread badge current on every page
+  useGetMeQuery(undefined, { ...useLivePolling(), selectFromResult: () => ({}) });
   const { openCreateTicket, setCommandOpen } = useAppActions();
   const theme = useAppSelector((s) => s.ui.theme);
   // Jira-style collapsible sidebar rail (persisted in localStorage)
@@ -133,6 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   async function handleLogout() {
     const { error } = await logout();
     if (error) return; // Still signed in; the failure shows as a toast
+    announceSession("signed-out");
     // A full page load also empties the store
     window.location.replace("/login");
   }
@@ -714,20 +719,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Typography sx={{ fontWeight: 700, fontSize: "0.84rem", color: "text.primary" }}>
                     PyTicket Workspace
                   </Typography>
-                  <Chip
-                    size="small"
-                    label="Pycube Standard"
-                    color="secondary"
-                    variant="outlined"
-                    sx={{
-                      display: { xs: "none", md: "inline-flex" },
-                      height: 20,
-                      fontSize: "0.62rem",
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.06em",
-                    }}
-                  />
                 </Box>
               )}
             </Box>

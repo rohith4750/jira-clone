@@ -2,7 +2,7 @@
   "name": "pyticket",
   "version": "1.0.0",
   "private": true,
-  "description": "PyTicket by Pycube — Modern issue tracking, agile sprints, custom workflows, reports, and team collaboration.",
+  "description": "PyTicket — Modern issue tracking, agile sprints, custom workflows, reports, and team collaboration.",
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "prisma generate && next build",

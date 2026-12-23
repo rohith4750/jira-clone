@@ -1,4 +1,4 @@
-# PyTicket — by Pycube
+# PyTicket
 
 Modern, self-hosted issue tracking, agile sprints, custom workflows, analytics, and team collaboration built with **Next.js (App Router)**, **TypeScript**, **Prisma**, and **PostgreSQL**.
 
@@ -68,5 +68,5 @@ Open **http://localhost:3000** and sign in!
 - `npm run build` — Generate Prisma client & create production build
 - `npm run typecheck` — Strict TypeScript verification
 - `npm run db:push` — Sync Prisma schema to PostgreSQL
-- `npm run db:seed` — **Deletes all existing data**, then seeds Pycube demo data
+- `npm run db:seed` — **Deletes all existing data**, then seeds demo data
 - `npm run db:studio` — Open Prisma Studio database explorer

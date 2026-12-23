@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Bell, CheckCheck, Loader2, Mail } from "lucide-react";
 import { useGetInboxQuery, useMarkNotificationsReadMutation } from "@/api/services/workspace-api";
+import { useLivePolling } from "@/hooks/useLivePolling";
 import { useAppActions } from "@/store/hooks";
 import { Avatar } from "@/components/ui/Badges";
 import { cn, formatRelativeTime } from "@/lib/utils";
@@ -12,7 +13,7 @@ export default function NotificationsPage() {
   const { openTicket, toast } = useAppActions();
   const [tab, setTab] = useState<"inbox" | "email">("inbox");
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const { currentData: inbox, isFetching } = useGetInboxQuery({ unreadOnly });
+  const { currentData: inbox, isFetching } = useGetInboxQuery({ unreadOnly }, useLivePolling());
   const [markRead] = useMarkNotificationsReadMutation();
   const notifications = inbox?.notifications ?? [];
   const emails = inbox?.emails ?? [];

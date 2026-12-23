@@ -628,7 +628,7 @@ export default function ProjectSettingsPage() {
                   <label className="mb-1 block text-xs font-medium text-ink-secondary">Repository</label>
                   <input
                     className="input-field font-mono text-xs"
-                    placeholder="pycube/pyticket-core"
+                    placeholder="your-org/your-repo"
                     value={ghRepo}
                     onChange={(e) => setGhRepo(e.target.value)}
                     disabled={!canManage}

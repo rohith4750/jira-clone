@@ -26,6 +26,8 @@ const setUnreadCount = (unreadCount: number) =>
   });
 
 export const workspaceApi = baseApi.injectEndpoints({
+  // Hot reload runs this file again; without this, edits to an endpoint are ignored.
+  overrideExisting: process.env.NODE_ENV === "development",
   endpoints: (build) => ({
     getUsers: build.query<SafeUser[], void>({
       query: () => "/users",

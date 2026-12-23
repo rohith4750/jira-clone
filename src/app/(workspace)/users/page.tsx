@@ -57,7 +57,7 @@ export default function UsersPage() {
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>Users &amp; Roles</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            Manage Pycube team members, workspace access levels, and RBAC permissions.
+            Manage team members, workspace access levels, and RBAC permissions.
           </Typography>
         </Box>
         {isAdmin && (
