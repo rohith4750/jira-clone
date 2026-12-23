@@ -93,14 +93,14 @@ export const workspaceApi = baseApi.injectEndpoints({
 
     getDashboard: build.query<DashboardData, void>({
       query: () => "/dashboard",
-      providesTags: ["Ticket", "Project", "Sprint", "Notification"],
+      providesTags: ["Ticket", "Project", "Sprint", "Notification", "Worklog"],
     }),
     getReports: build.query<ReportData, { projectKey?: string; sprintId?: string }>({
       query: ({ projectKey, sprintId }) => ({
         url: "/reports",
         params: { ...(projectKey && { projectKey }), ...(sprintId && { sprintId }) },
       }),
-      providesTags: ["Ticket", "Project", "Sprint"],
+      providesTags: ["Ticket", "Project", "Sprint", "Worklog"],
     }),
 
     getPublicForm: build.query<PublicForm, string>({

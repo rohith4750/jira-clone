@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { TicketPriority } from "@prisma/client";
 import { addDays, subDays } from "date-fns";
 import prisma from "@/backend/prisma";
+import { getOpenAges, getRecentMetrics } from "@/backend/metrics";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
 import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
 
@@ -61,6 +62,15 @@ export async function GET() {
   const openTickets = allTickets.filter((t) => t.status.category !== "DONE");
   const doneTickets = allTickets.filter((t) => t.status.category === "DONE");
 
+  const { recent } = await getRecentMetrics(allTicketsRaw);
+  const byPerson = new Map<string, { id: string; label: string; value: number }>();
+  for (const t of openTickets) {
+    const people = t.assignees.length > 0 ? t.assignees.map((a) => a.user) : t.assignee ? [t.assignee] : [];
+    for (const { id, name } of people) {
+      byPerson.set(id, { id, label: name, value: (byPerson.get(id)?.value ?? 0) + 1 });
+    }
+  }
+
   const countOpen = (priority: TicketPriority) => openTickets.filter((t) => t.priority === priority).length;
   // One day wider than the browser shows, to cover every time zone
   const flowStart = subDays(new Date(), 15).toISOString();
@@ -93,6 +103,11 @@ export async function GET() {
         dueDate && dueDate <= dueLimit ? [{ id, key, title, type, priority, dueDate }] : []
       )
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+    recent,
+    openAges: getOpenAges(allTicketsRaw),
+    openByPerson: Array.from(byPerson.values())
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 5),
     myTickets: myTickets.slice(0, 20),
     blockedTickets: blockedTickets.slice(0, 20),
     projects: projects.map((p) => {

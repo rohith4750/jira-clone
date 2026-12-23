@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { addDays, format, startOfWeek, subWeeks } from "date-fns";
 import { Alert, MenuItem, TextField } from "@mui/material";
 import {
   Bar,
@@ -17,9 +18,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AlertOctagon, BarChart3, CheckCircle2, Download, Layers, Loader2, TrendingDown } from "lucide-react";
+import { AlertOctagon, BarChart3, CalendarClock, CheckCircle2, Clock, Download, Layers, Loader2, Timer, TrendingDown } from "lucide-react";
 import { getErrorMessage } from "@/frontend/api/errors";
 import { useGetReportsQuery } from "@/frontend/api/services/workspace-api";
+import { BarList, describeRecent } from "@/frontend/components/dashboard/MetricParts";
+import { Panel } from "@/frontend/components/dashboard/Panel";
+import { dayOf, toDayKey } from "@/frontend/lib/calendar";
+import { formatDuration } from "@/shared/sla";
+import type { ReportData } from "@/shared/types/api";
 
 export default function ReportsPage() {
   const [pickedProject, setProjectKey] = useState("");
@@ -37,6 +43,9 @@ export default function ReportsPage() {
     ? getErrorMessage(loadError, "Could not load reports. Make sure the dev server and PostgreSQL are running.")
     : "";
 
+  const today = toDayKey(new Date());
+  const overdue = data?.openDueDates.filter((due) => dayOf(due) < today).length ?? 0;
+
   if (loading && !data) {
     return (
       <div className="flex h-[70vh] items-center justify-center">
@@ -52,7 +61,7 @@ export default function ReportsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">Reports & Analytics</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Live sprint burndown, velocity (points per sprint), open workload per person, and status health.
+            Sprint progress, how fast work gets done, what is waiting, and who is working on it.
           </p>
         </div>
 
@@ -122,6 +131,10 @@ export default function ReportsPage() {
           <StatBox label="Open Tickets" value={String(data.summary.open)} sub="Across active & backlog" icon={Layers} tone="blue" />
           <StatBox label="Blocked Tickets" value={String(data.summary.blocked)} sub="Needs immediate triage" icon={AlertOctagon} tone="red" />
           <StatBox label="Story Points Done" value={`${data.summary.donePoints}`} sub={`of ${data.summary.totalPoints} total pts`} icon={BarChart3} tone="indigo" />
+          {describeRecent(data.recent).map(({ label, value, before }, i) => (
+            <StatBox key={label} label={`${label} (30 days)`} value={value} sub={`${before} in the 30 days before`} icon={[CheckCircle2, Timer, Clock][i]} tone={(["emerald", "blue", "indigo"] as const)[i]} />
+          ))}
+          <StatBox label="Overdue Tickets" value={String(overdue)} sub="Open and past their due date" icon={CalendarClock} tone="red" />
         </div>
       )}
 
@@ -259,6 +272,61 @@ export default function ReportsPage() {
           </div>
         </section>
       </div>
+
+      {data && (
+        <>
+          <section className="card p-5">
+            <h2 className="text-sm font-bold text-ink">Created and Completed per Week</h2>
+            <p className="mb-4 text-xs text-ink-muted">Last 12 weeks. When more is created than completed, the backlog grows.</p>
+            <WeeklyFlow flow={data.flow} />
+          </section>
+          <div className="grid gap-5 md:grid-cols-2">
+            <Panel title="Open by priority">
+              <BarList rows={data.openByPriority} hrefFor={(row) => `/search?projectKey=${projectKey}&priority=${row.id}&open=true`} empty="There are no open tickets." />
+            </Panel>
+            <Panel title="Open by type">
+              <BarList rows={data.openByType} hrefFor={(row) => `/search?projectKey=${projectKey}&type=${row.id}&open=true`} empty="There are no open tickets." />
+            </Panel>
+            <Panel title="Age of open tickets" subtitle="Since they were created">
+              <BarList rows={data.openAges} empty="There are no open tickets." />
+            </Panel>
+            <Panel title="Time logged per person" subtitle="Last 30 days" height={280}>
+              <BarList rows={data.loggedByPerson} format={formatDuration} empty="Nobody logged time in the last 30 days." />
+            </Panel>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const FLOW_WEEKS = 12;
+
+function WeeklyFlow({ flow }: { flow: ReportData["flow"] }) {
+  const thisWeek = startOfWeek(new Date(), { weekStartsOn: 1 });
+  const weeks = Array.from({ length: FLOW_WEEKS }, (_, i) => {
+    const start = subWeeks(thisWeek, FLOW_WEEKS - 1 - i);
+    const end = addDays(start, 7);
+    const count = (times: string[]) => times.filter((at) => new Date(at) >= start && new Date(at) < end).length;
+    return { week: format(start, "MMM d"), created: count(flow.created), completed: count(flow.completed) };
+  });
+  return (
+    <div className="h-64 w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={weeks} barGap={2}>
+          <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.22)" />
+          <XAxis dataKey="week" tick={{ fontSize: 11, fill: "#64748b" }} />
+          <YAxis allowDecimals={false} width={32} tick={{ fontSize: 11, fill: "#64748b" }} />
+          <Tooltip
+            cursor={{ fill: "rgba(148,163,184,0.12)" }}
+            labelFormatter={(week) => `Week of ${week}`}
+            contentStyle={{ borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface-elevated)", fontSize: 12 }}
+          />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Bar dataKey="created" name="Created" fill="#1a6fbe" radius={[4, 4, 0, 0]} maxBarSize={22} />
+          <Bar dataKey="completed" name="Completed" fill="#1f9d6b" radius={[4, 4, 0, 0]} maxBarSize={22} />
+        </BarChart>
+      </ResponsiveContainer>
     </div>
   );
 }

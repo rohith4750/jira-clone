@@ -175,6 +175,25 @@ export interface ReactionItem {
 }
 
 /** GET /api/dashboard */
+export interface MetricBar {
+  id: string;
+  label: string;
+  value: number;
+}
+
+interface PeriodMetrics {
+  completed: number;
+  /** Median days from created to done. Null when nothing was completed. */
+  medianDays: number | null;
+  minutesLogged: number;
+}
+
+/** The last 30 days, and the 30 before to compare with */
+export interface RecentMetrics {
+  current: PeriodMetrics;
+  previous: PeriodMetrics;
+}
+
 export interface DashboardData {
   stats: {
     totalProjects: number;
@@ -192,6 +211,10 @@ export interface DashboardData {
   flow: { created: string[]; completed: string[] };
   /** Open tickets that are overdue or due within about a week, earliest first */
   dueTickets: Array<Pick<TicketCardDTO, "id" | "key" | "title" | "type" | "priority"> & { dueDate: string }>;
+  recent: RecentMetrics;
+  openAges: MetricBar[];
+  /** Open tickets of the busiest people. The id is the user's. */
+  openByPerson: MetricBar[];
   myTickets: TicketCardDTO[];
   blockedTickets: TicketCardDTO[];
   projects: Array<
@@ -298,7 +321,16 @@ export interface ReportData {
   velocity: Array<{ name: string; fullName: string; status: string; committed: number; completed: number }>;
   workload: Array<{ name: string; color: string; open: number; blocked: number; inProgress: number; done: number; points: number }>;
   statusBreakdown: Array<{ name: string; color: string; count: number }>;
-  priorityBreakdown: Array<{ name: string; color: string; count: number }>;
+  openByPriority: MetricBar[];
+  openByType: MetricBar[];
+  openAges: MetricBar[];
+  /** Minutes logged in the last 30 days */
+  loggedByPerson: MetricBar[];
+  recent: RecentMetrics;
+  /** Times tickets were created and completed in the last 12 weeks. The browser groups them by local week. */
+  flow: { created: string[]; completed: string[] };
+  /** Due dates of open tickets. The browser knows which day it is for the user. */
+  openDueDates: string[];
   summary: {
     total: number;
     done: number;
