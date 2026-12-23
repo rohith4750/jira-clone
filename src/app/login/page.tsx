@@ -17,6 +17,7 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { PyTicketLogo } from "@/components/ui/Logo";
 import { getErrorMessage } from "@/api/errors";
 import { useAuthActions } from "@/hooks/useAuthActions";
+import { safeNextPath } from "@/lib/next-path";
 import { useAppActions } from "@/store/hooks";
 
 export default function LoginPage() {
@@ -31,17 +32,6 @@ export default function LoginPage() {
       <LoginContent />
     </Suspense>
   );
-}
-
-/** Only paths on this site, so a crafted link can't send people elsewhere after sign-in. */
-function safeNextPath(next: string | null) {
-  try {
-    const url = new URL(next || "/", window.location.origin);
-    const path = url.pathname + url.search + url.hash;
-    return url.origin === window.location.origin && !path.startsWith("//") ? path : "/";
-  } catch {
-    return "/";
-  }
 }
 
 function LoginContent() {

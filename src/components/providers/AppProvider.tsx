@@ -4,7 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Provider } from "react-redux";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import { Alert, Snackbar, ThemeProvider } from "@mui/material";
+import { baseApi } from "@/api/base-api";
 import { createPycubeMuiTheme } from "@/lib/mui-theme";
+import { safeNextPath } from "@/lib/next-path";
+import { onSessionChange } from "@/lib/session-channel";
 import { useAppDispatch, useAppSelector, useCurrentUser } from "@/store/hooks";
 import { readPreferences } from "@/store/listeners";
 import { makeStore } from "@/store/store";
@@ -24,6 +27,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         <ToastHost />
       </AppTheme>
       <GlobalShortcuts />
+      <SessionSync />
     </Provider>
   );
 }
@@ -42,6 +46,27 @@ function AppTheme({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   return <ThemeProvider theme={muiTheme}>{children}</ThemeProvider>;
+}
+
+/** Follows a sign-in or sign-out made in another tab. */
+function SessionSync() {
+  const dispatch = useAppDispatch();
+
+  useEffect(
+    () =>
+      onSessionChange((event) => {
+        const { pathname, search } = window.location;
+        if (event === "signed-in" && (pathname === "/login" || pathname === "/register")) {
+          window.location.replace(safeNextPath(new URLSearchParams(search).get("next")));
+          return;
+        }
+        // Checks who is signed in now; the store listeners then reload or redirect if it changed
+        dispatch(baseApi.util.invalidateTags(["Me"]));
+      }),
+    [dispatch]
+  );
+
+  return null;
 }
 
 /** Material UI Snackbar + Alert toast */
