@@ -1,4 +1,4 @@
-import type { CustomFieldType, TicketType, UserRole } from "@prisma/client";
+import type { CustomFieldType, TicketPriority, TicketType, UserRole } from "@prisma/client";
 import type {
   LabelDTO,
   ProjectSummaryDTO,
@@ -182,7 +182,15 @@ export interface DashboardData {
     blockedTickets: number;
     doneTickets: number;
     unreadNotifications: number;
+    todoTickets: number;
+    inProgressTickets: number;
+    unassignedTickets: number;
   };
+  openByPriority: Record<TicketPriority, number>;
+  /** Times tickets were created and completed in the last two weeks. The browser groups them by local day. */
+  flow: { created: string[]; completed: string[] };
+  /** Open tickets that are overdue or due within about a week, earliest first */
+  dueTickets: Array<Pick<TicketCardDTO, "id" | "key" | "title" | "type" | "priority"> & { dueDate: string }>;
   myTickets: TicketCardDTO[];
   blockedTickets: TicketCardDTO[];
   projects: Array<
@@ -237,6 +245,33 @@ export interface SavedSearchDTO {
   id: string;
   name: string;
   filters: SearchFilters;
+}
+
+/** GET /api/projects/[key]/pages */
+export interface PageListItem {
+  id: string;
+  parentId: string | null;
+  title: string;
+}
+
+/** GET /api/pages/[id] */
+export interface PageDTO extends PageListItem {
+  content: PageContent;
+  version: number;
+  createdAt: string;
+  editedAt: string;
+  /** Null when the account was deleted */
+  createdBy: { name: string } | null;
+  updatedBy: { name: string } | null;
+}
+
+/** An editor document, or a piece of one */
+export interface PageContent {
+  type?: string;
+  attrs?: Record<string, unknown>;
+  content?: PageContent[];
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+  text?: string;
 }
 
 /** GET /api/reports */

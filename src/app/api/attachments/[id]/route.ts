@@ -5,6 +5,9 @@ import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { denyUnlessProjectRole } from "@/backend/project-access";
 
+// Shown in the browser. Everything else downloads: an SVG, for one, can carry scripts that would run as the viewer.
+const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -21,8 +24,8 @@ export async function GET(
 
   try {
     const buffer = await fs.readFile(filePath);
-    const isImage = attachment.mimeType.startsWith("image/");
-    const inline = new URL(req.url).searchParams.get("inline") === "true" && isImage;
+    const inline =
+      new URL(req.url).searchParams.get("inline") === "true" && INLINE_TYPES.has(attachment.mimeType);
 
     return new NextResponse(buffer, {
       status: 200,

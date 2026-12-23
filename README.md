@@ -16,6 +16,7 @@ Modern, self-hosted issue tracking, agile sprints, custom workflows, analytics, 
 | **Epics → Stories → Subtasks** | Dedicated Epics tree view with live completion %, story point rollups, nested subtasks, and one-click completion checkboxes |
 | **Linked Tickets** | `BLOCKS`, `DUPLICATES`, and `RELATES_TO` links with automatic high-contrast red **Blocked** badges and warning banners whenever a blocker is unresolved |
 | **Timeline** | Project timeline of tickets, sprints, and releases with week and month zoom |
+| **Pages** | Documents for each project in a page tree, with a rich text editor, autosave, search, and protection against overwriting a teammate's edits |
 | **Calendar** | Month view of each project's tickets by due date, with sprints and releases |
 | **Releases / Versions** | Track what ships in each version (`v1.0.0`, `v1.1.0`, `v2.0.0`), status breakdown bar, ship release action with Slack announcement |
 | **Ticket Details Drawer & Page** | Slide-over drawer + full `/tickets/[key]` page with inline editing, subtasks, links, file attachments (safe UUID storage), labels, multiple assignees, watchers who get a ticket's updates without being assigned, comment reactions, time tracking (original estimate, logged, remaining), GitHub PR/commit links, **@mention autocomplete comments**, and full audit history |

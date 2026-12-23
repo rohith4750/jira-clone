@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import type { TicketPriority } from "@prisma/client";
+import { addDays, subDays } from "date-fns";
 import prisma from "@/backend/prisma";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
 import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
@@ -39,7 +41,7 @@ export async function GET() {
           project: { select: { key: true, name: true, color: true } },
         },
         orderBy: { createdAt: "desc" },
-        take: 12,
+        take: 20,
       }),
       prisma.notification.count({
         where: { userId: auth.session.userId, isRead: false },
@@ -59,6 +61,11 @@ export async function GET() {
   const openTickets = allTickets.filter((t) => t.status.category !== "DONE");
   const doneTickets = allTickets.filter((t) => t.status.category === "DONE");
 
+  const countOpen = (priority: TicketPriority) => openTickets.filter((t) => t.priority === priority).length;
+  // One day wider than the browser shows, to cover every time zone
+  const flowStart = subDays(new Date(), 15).toISOString();
+  const dueLimit = addDays(new Date(), 9).toISOString();
+
   return NextResponse.json({
     stats: {
       totalProjects: projects.length,
@@ -67,9 +74,27 @@ export async function GET() {
       blockedTickets: blockedTickets.length,
       doneTickets: doneTickets.length,
       unreadNotifications,
+      todoTickets: openTickets.filter((t) => t.status.category === "TODO").length,
+      inProgressTickets: openTickets.filter((t) => t.status.category === "IN_PROGRESS").length,
+      unassignedTickets: openTickets.filter((t) => !t.assigneeId && t.assignees.length === 0).length,
     },
-    myTickets: myTickets.slice(0, 8),
-    blockedTickets: blockedTickets.slice(0, 6),
+    openByPriority: {
+      CRITICAL: countOpen("CRITICAL"),
+      HIGH: countOpen("HIGH"),
+      MEDIUM: countOpen("MEDIUM"),
+      LOW: countOpen("LOW"),
+    },
+    flow: {
+      created: allTickets.map((t) => t.createdAt).filter((at) => at >= flowStart),
+      completed: doneTickets.flatMap((t) => (t.resolvedAt && t.resolvedAt >= flowStart ? [t.resolvedAt] : [])),
+    },
+    dueTickets: openTickets
+      .flatMap(({ id, key, title, type, priority, dueDate }) =>
+        dueDate && dueDate <= dueLimit ? [{ id, key, title, type, priority, dueDate }] : []
+      )
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+    myTickets: myTickets.slice(0, 20),
+    blockedTickets: blockedTickets.slice(0, 20),
     projects: projects.map((p) => {
       const pTickets = allTickets.filter((t) => t.projectId === p.id);
       const pDone = pTickets.filter((t) => t.status.category === "DONE").length;

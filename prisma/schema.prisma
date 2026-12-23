@@ -125,6 +125,8 @@ model User {
   createdLinks        TicketLink[]
   passwordResetTokens PasswordResetToken[]
   savedSearches       SavedSearch[]
+  createdPages        Page[]               @relation("PageCreator")
+  updatedPages        Page[]               @relation("PageEditor")
 
   @@index([email])
   @@index([role])
@@ -192,8 +194,37 @@ model Project {
   automationRules AutomationRule[]
   intakeForms     IntakeForm[]
   customFields    CustomField[]
+  pages           Page[]
 
   @@index([key])
+}
+
+/// A document in a project. Pages nest through parentId.
+model Page {
+  id          String   @id @default(cuid())
+  projectId   String
+  parentId    String?
+  title       String
+  /// Editor document (Tiptap JSON)
+  content     Json
+  /// The words in `content`, for search
+  text        String   @default("")
+  /// Goes up with every edit, so an edit based on an older version can be refused
+  version     Int      @default(1)
+  createdById String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  /// Last edit of the title or content. Moving a page doesn't change it.
+  editedAt    DateTime @default(now())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    Page?   @relation("PageTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Page[]  @relation("PageTree")
+  createdBy User?   @relation("PageCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?   @relation("PageEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([parentId])
 }
 
 model ProjectMember {

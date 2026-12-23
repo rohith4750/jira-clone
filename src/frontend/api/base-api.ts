@@ -48,6 +48,7 @@ const baseQuery = retry(sessionBaseQuery, {
 export const TAG_TYPES = [
   "Me",
   "Notification",
+  "Page",
   "Project",
   "Reaction",
   "Release",

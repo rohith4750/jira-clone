@@ -2,31 +2,23 @@
 
 import React from "react";
 import Link from "next/link";
-import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Divider,
-  LinearProgress,
-  Typography,
-} from "@mui/material";
+import { Box, Button, Card, LinearProgress, Skeleton, Typography } from "@mui/material";
+import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   AlertOctagon,
-  ArrowRight,
+  CalendarClock,
   CheckCircle2,
+  CircleDot,
+  Clock,
   FolderKanban,
-  Kanban,
+  History,
   ListTodo,
   Plus,
-  Rocket,
-  Sparkles,
 } from "lucide-react";
 import { useGetDashboardQuery } from "@/frontend/api/services/workspace-api";
 import { useAppActions, useCanCreateTickets, useCurrentUser } from "@/frontend/store/hooks";
+import { PriorityBreakdown, StatusBreakdown, TicketFlow } from "@/frontend/components/dashboard/OverviewCharts";
+import { EmptyPanel, Panel } from "@/frontend/components/dashboard/Panel";
 import {
   Avatar,
   BlockedBadge,
@@ -35,45 +27,33 @@ import {
   StoryPointsBadge,
   TypeIcon,
 } from "@/frontend/components/ui/Badges";
-import { formatRelativeTime, formatShortDate } from "@/shared/utils";
+import { dayOf, toDayKey } from "@/frontend/lib/calendar";
+import type { DashboardData } from "@/shared/types/api";
+import { cn, formatRelativeTime } from "@/shared/utils";
+
+const THREE_COLUMNS = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(3, minmax(0, 1fr))" }, gap: 2 };
+const KPI_COLUMNS = { display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)", xl: "repeat(6, 1fr)" }, gap: 2 };
+const LIST_HEIGHT = 360;
+const ROW = "flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-surface-muted/60";
 
 export default function DashboardPage() {
   const { user } = useCurrentUser();
   const canCreate = useCanCreateTickets();
-  const { openTicket, openCreateTicket } = useAppActions();
-  const { data, isLoading: loading } = useGetDashboardQuery();
-
-  if (loading) {
-    return (
-      <Box sx={{ display: "flex", height: "60vh", alignItems: "center", justifyContent: "center" }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
-
-  const firstName = user?.name?.split(" ")[0] || "Team";
+  const { openCreateTicket } = useAppActions();
+  const { data, isLoading } = useGetDashboardQuery();
+  const firstName = user?.name?.split(" ")[0] || "there";
 
   return (
-    <Box sx={{ maxWidth: 1280, mx: "auto", p: { xs: 2.5, lg: 3.5 }, display: "flex", flexDirection: "column", gap: 3 }}>
-      {/* Header */}
-      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 2 }}>
+    <Box sx={{ maxWidth: 1680, mx: "auto", p: { xs: 2, lg: 3 }, display: "flex", flexDirection: "column", gap: 2 }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
         <Box>
-          <Chip
-            size="small"
-            color="secondary"
-            variant="outlined"
-            icon={<Sparkles size={12} style={{ marginLeft: 6 }} />}
-            label="Command Center"
-            sx={{ height: 22, fontSize: "0.68rem", mb: 1 }}
-          />
-          <Typography variant="h5" color="text.primary" sx={{ fontWeight: 700 }}>
-            Good to see you, {firstName}
+          <Typography component="h1" variant="h5" color="text.primary" sx={{ fontWeight: 700 }}>
+            Welcome back, {firstName}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            Here&apos;s what needs your attention across PyTicket projects today.
+          <Typography variant="body2" color="text.secondary">
+            {format(new Date(), "EEEE, MMMM d")} · What needs attention across your projects
           </Typography>
         </Box>
-
         <Box sx={{ display: "flex", gap: 1.25 }}>
           <Button component={Link} href="/reports" variant="outlined" size="small">
             View Reports
@@ -86,190 +66,269 @@ export default function DashboardPage() {
         </Box>
       </Box>
 
-      {/* KPI Strip */}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", lg: "repeat(4, 1fr)" }, gap: 2 }}>
-        <KpiCard label="My Open Tickets" value={data?.stats.myOpenTickets ?? 0} icon={ListTodo} tone="#1a6fbe" bg="#eaf3fb" href="/search?mine=true&open=true" />
-        <KpiCard label="Blocked Right Now" value={data?.stats.blockedTickets ?? 0} icon={AlertOctagon} tone="#d64545" bg="#fcebeb" href="/search?blocked=true" />
-        <KpiCard label="Active Projects" value={data?.stats.totalProjects ?? 0} icon={FolderKanban} tone="#0e9cb0" bg="#e5f8fa" href="/projects" />
-        <KpiCard label="Completed Tickets" value={data?.stats.doneTickets ?? 0} icon={CheckCircle2} tone="#1f9d6b" bg="#e6f6ee" href="/reports" />
+      {data ? (
+        <Overview data={data} />
+      ) : isLoading ? (
+        <OverviewSkeleton />
+      ) : (
+        <Card>
+          <EmptyPanel icon={AlertOctagon}>The overview couldn&apos;t be loaded. Try again in a moment.</EmptyPanel>
+        </Card>
+      )}
+    </Box>
+  );
+}
+
+function Overview({ data }: { data: DashboardData }) {
+  const { openTicket } = useAppActions();
+  const { stats } = data;
+  const today = toDayKey(new Date());
+  const weekAhead = toDayKey(addDays(new Date(), 7));
+  const due = data.dueTickets
+    .map((t) => ({ ...t, day: dayOf(t.dueDate) }))
+    .filter((t) => t.day <= weekAhead);
+  const overdueCount = due.filter((t) => t.day < today).length;
+
+  return (
+    <>
+      <Box sx={KPI_COLUMNS}>
+        <KpiCard label="My open" value={stats.myOpenTickets} icon={ListTodo} tone="#1a6fbe" href="/search?mine=true&open=true" />
+        <KpiCard label="All open" value={stats.openTickets} icon={CircleDot} tone="#0e9cb0" href="/search?open=true" />
+        <KpiCard label="Blocked" value={stats.blockedTickets} icon={AlertOctagon} tone="#d64545" href="/search?blocked=true" />
+        <KpiCard label="Overdue" value={overdueCount} icon={Clock} tone="#d97706" href="#due-dates" />
+        <KpiCard label="Completed" value={stats.doneTickets} icon={CheckCircle2} tone="#1f9d6b" href="/reports" />
+        <KpiCard label="Projects" value={stats.totalProjects} icon={FolderKanban} tone="#7c5cd6" href="/projects" />
       </Box>
 
-      {/* Active Sprints */}
-      {data && data.activeSprints.length > 0 && (
-        <Box>
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
-            <Rocket size={16} className="text-[#1a6fbe]" /> Active Sprints
+      <Box sx={THREE_COLUMNS}>
+        <Panel title="Ticket status">
+          <StatusBreakdown stats={stats} />
+        </Panel>
+        <Panel title="Created and completed" subtitle="Last 14 days">
+          <TicketFlow flow={data.flow} />
+        </Panel>
+        <Panel title="Open by priority">
+          <PriorityBreakdown counts={data.openByPriority} unassigned={stats.unassignedTickets} />
+        </Panel>
+      </Box>
+
+      {data.activeSprints.length > 0 && (
+        <Box component="section" aria-label="Active sprints">
+          <Typography component="h2" variant="subtitle2" sx={{ fontWeight: 700, mt: 0.5, mb: 1 }}>
+            Active sprints
           </Typography>
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 2 }}>
             {data.activeSprints.map((sprint) => (
-              <Card key={sprint.id}>
-                <CardContent sx={{ p: 2.25, "&:last-child": { pb: 2.25 } }}>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 2 }}>
-                    <Box sx={{ minWidth: 0 }}>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Box sx={{ width: 9, height: 9, borderRadius: "2px", bgcolor: sprint.project.color }} />
-                        <Typography sx={{ fontFamily: "var(--font-mono)", fontSize: "0.7rem", fontWeight: 700, color: "text.secondary" }}>
-                          {sprint.project.key}
-                        </Typography>
-                        <Chip size="small" color="success" label="Active" sx={{ height: 18, fontSize: "0.62rem" }} />
-                      </Box>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 0.75 }}>
-                        {sprint.name}
-                      </Typography>
-                      {sprint.goal && (
-                        <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block", mt: 0.25 }}>
-                          {sprint.goal}
-                        </Typography>
-                      )}
-                    </Box>
-                    <Box sx={{ textAlign: "right", flexShrink: 0 }}>
-                      <Typography sx={{ fontFamily: "var(--font-mono)", fontSize: "1.15rem", fontWeight: 800, color: "primary.main" }}>
-                        {sprint.progressPct}%
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {sprint.completedPoints}/{sprint.totalPoints} pts
-                      </Typography>
-                    </Box>
-                  </Box>
-
-                  <LinearProgress
-                    variant="determinate"
-                    value={sprint.progressPct}
-                    sx={{ mt: 1.75, height: 7 }}
-                  />
-
-                  <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mt: 1.5, fontSize: "0.74rem", color: "text.secondary" }}>
-                    <span>
-                      {sprint.doneTickets} of {sprint.totalTickets} tickets done · ends {formatShortDate(sprint.endDate)}
-                    </span>
-                    <Box sx={{ display: "flex", gap: 1 }}>
-                      <Button component={Link} href={`/projects/${sprint.project.key}/board`} size="small" startIcon={<Kanban size={13} />} sx={{ py: 0.25, px: 1, fontSize: "0.72rem" }}>
-                        Board
-                      </Button>
-                      <Button component={Link} href={`/projects/${sprint.project.key}/backlog`} size="small" color="inherit" sx={{ py: 0.25, px: 1, fontSize: "0.72rem" }}>
-                        Backlog
-                      </Button>
-                    </Box>
-                  </Box>
-                </CardContent>
-              </Card>
+              <SprintCard key={sprint.id} sprint={sprint} />
             ))}
           </Box>
         </Box>
       )}
 
-      {/* Main Split Grid */}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "7fr 5fr" }, gap: 3 }}>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-          {data && data.blockedTickets.length > 0 && (
-            <Card sx={{ borderColor: "#f7cccc" }}>
-              <Alert
-                severity="error"
-                sx={{ borderRadius: 0, borderBottom: 1, borderColor: "divider", fontWeight: 700 }}
-                action={
-                  <Button component={Link} href="/search?blocked=true" color="error" size="small">
-                    View all
-                  </Button>
-                }
-              >
-                {data.blockedTickets.length} Blocked Ticket{data.blockedTickets.length === 1 ? "" : "s"} Need Attention
-              </Alert>
-              <Divider />
-              {data.blockedTickets.map((t, idx) => (
-                <React.Fragment key={t.id}>
-                  {idx > 0 && <Divider />}
-                  <button
-                    type="button"
-                    onClick={() => openTicket(t.key)}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-surface-muted/60"
-                  >
-                    <TypeIcon type={t.type} />
-                    <span className="font-mono text-xs font-semibold text-ink-muted shrink-0">{t.key}</span>
-                    <span className="flex-1 truncate text-[13px] font-medium text-ink">{t.title}</span>
-                    <BlockedBadge blockers={t.blockers} compact />
-                  </button>
-                </React.Fragment>
-              ))}
-            </Card>
+      <Box sx={THREE_COLUMNS}>
+        <Panel title="Assigned to me" count={stats.myOpenTickets} href="/search?mine=true&open=true" wide height={LIST_HEIGHT}>
+          {data.myTickets.length === 0 && (
+            <EmptyPanel icon={CheckCircle2}>You&apos;re all caught up. No open tickets are assigned to you.</EmptyPanel>
           )}
-
-          <Card>
-            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", px: 2.25, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Assigned to Me</Typography>
-              <Button component={Link} href="/search?mine=true&open=true" size="small" endIcon={<ArrowRight size={13} />}>
-                See all
-              </Button>
-            </Box>
-            {data?.myTickets.map((t, idx) => (
-              <React.Fragment key={t.id}>
-                {idx > 0 && <Divider />}
-                <button
-                  type="button"
-                  onClick={() => openTicket(t.key)}
-                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-surface-muted/60"
-                >
-                  <TypeIcon type={t.type} />
-                  <span className="font-mono text-xs font-semibold text-ink-muted shrink-0">{t.key}</span>
-                  <span className="flex-1 truncate text-[13px] font-medium text-ink">{t.title}</span>
-                  {t.isBlocked && <BlockedBadge compact />}
-                  <PriorityIcon priority={t.priority} />
+          <div className="divide-y divide-border">
+            {data.myTickets.map((t) => (
+              <button key={t.id} type="button" onClick={() => openTicket(t.key)} className={ROW}>
+                <TypeIcon type={t.type} />
+                <TicketKey>{t.key}</TicketKey>
+                <TicketTitle>{t.title}</TicketTitle>
+                {t.isBlocked && <BlockedBadge compact />}
+                <PriorityIcon priority={t.priority} />
+                <span className="hidden sm:inline-flex">
                   <StoryPointsBadge points={t.storyPoints} />
+                </span>
+                <span className="hidden sm:inline-flex">
                   <StatusPill name={t.status.name} color={t.status.color} />
-                </button>
-              </React.Fragment>
+                </span>
+              </button>
             ))}
-            {(!data || data.myTickets.length === 0) && (
-              <Typography align="center" variant="caption" color="text.secondary" sx={{ display: "block", py: 4 }}>
-                You&apos;re all caught up! No open tickets assigned to you.
-              </Typography>
-            )}
-          </Card>
-        </Box>
+          </div>
+        </Panel>
 
-        <Card sx={{ alignSelf: "start" }}>
-          <Box sx={{ px: 2.25, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Recent Team Activity</Typography>
-          </Box>
-          {data?.recentActivity.map((act, idx) => (
-            <React.Fragment key={act.id}>
-              {idx > 0 && <Divider />}
-              <Box sx={{ display: "flex", gap: 1.5, px: 2.25, py: 1.5, fontSize: "0.76rem" }}>
-                <Avatar name={act.actor.name} color={act.actor.avatarColor} size="sm" />
-                <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <span className="font-semibold text-ink">{act.actor.name}</span>{" "}
-                  <span className="text-ink-secondary">
-                    {act.action === "STATUS_CHANGED" && "moved "}
-                    {act.action === "TICKET_CREATED" && "created "}
-                    {act.action === "COMMENT_ADDED" && "commented on "}
-                    {act.action === "LINK_ADDED" && "linked "}
-                    {act.action === "FIELD_UPDATED" && `updated ${act.field} on `}
-                    {act.action === "RELEASE_SHIPPED" && "shipped release "}
-                    {act.action === "SPRINT_COMPLETED" && "completed sprint "}
+        <Box id="due-dates" sx={{ minWidth: 0, scrollMarginTop: 16 }}>
+          <Panel title="Due dates" count={due.length} subtitle="Overdue and next 7 days" height={LIST_HEIGHT}>
+            {due.length === 0 && <EmptyPanel icon={CalendarClock}>Nothing is overdue or due in the next 7 days.</EmptyPanel>}
+            <div className="divide-y divide-border">
+              {due.map((t) => (
+                <button key={t.id} type="button" onClick={() => openTicket(t.key)} className={ROW}>
+                  <TypeIcon type={t.type} />
+                  <TicketKey>{t.key}</TicketKey>
+                  <TicketTitle>{t.title}</TicketTitle>
+                  <DueLabel day={t.day} today={today} />
+                </button>
+              ))}
+            </div>
+          </Panel>
+        </Box>
+      </Box>
+
+      <Box sx={THREE_COLUMNS}>
+        <Panel title="Project progress" href="/projects" height={LIST_HEIGHT}>
+          {data.projects.length === 0 && <EmptyPanel icon={FolderKanban}>There are no projects yet.</EmptyPanel>}
+          <div className="divide-y divide-border">
+            {data.projects.map((p) => (
+              <Link key={p.id} href={`/projects/${p.key}/board`} className="block px-4 py-3 transition hover:bg-surface-muted/60">
+                <span className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: p.color }} />
+                  <TicketTitle>{p.name}</TicketTitle>
+                  <span className="text-xs font-semibold text-ink">{p.progressPct}%</span>
+                </span>
+                <LinearProgress
+                  variant="determinate"
+                  value={p.progressPct}
+                  aria-label={`${p.name} progress`}
+                  sx={{ my: 1, height: 6 }}
+                />
+                <span className="flex justify-between gap-2 text-[11px] text-ink-muted">
+                  <span className="truncate">
+                    {p.doneTickets} of {p.totalTickets} done · {p.activeSprintName ?? "No active sprint"}
                   </span>
-                  {act.ticket && (
-                    <button
-                      type="button"
-                      onClick={() => openTicket(act.ticket!.key)}
-                      className="font-mono font-semibold text-[#1a6fbe] hover:underline dark:text-[#6face0]"
-                    >
-                      {act.ticket.key}
-                    </button>
-                  )}
-                  {act.newValue && (
-                    <span className="ml-1 text-ink-muted">
-                      → <strong className="text-ink">{act.newValue}</strong>
+                  {p.blockedTickets > 0 && (
+                    <span className="flex shrink-0 items-center gap-1 font-semibold text-ink-secondary">
+                      <AlertOctagon size={11} className="text-[#d64545]" /> {p.blockedTickets} blocked
                     </span>
                   )}
-                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.25 }}>
-                    {formatRelativeTime(act.createdAt)} · {act.project.name}
-                  </Typography>
-                </Box>
-              </Box>
-            </React.Fragment>
-          ))}
-        </Card>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel title="Blocked tickets" count={stats.blockedTickets} href="/search?blocked=true" height={LIST_HEIGHT}>
+          {data.blockedTickets.length === 0 && <EmptyPanel icon={CheckCircle2}>Nothing is blocked right now.</EmptyPanel>}
+          <div className="divide-y divide-border">
+            {data.blockedTickets.map((t) => (
+              <button key={t.id} type="button" onClick={() => openTicket(t.key)} className={ROW}>
+                <TypeIcon type={t.type} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex gap-2">
+                    <TicketKey>{t.key}</TicketKey>
+                    <TicketTitle>{t.title}</TicketTitle>
+                  </span>
+                  {t.blockers.length > 0 && (
+                    <span className="mt-0.5 block truncate text-[11px] text-ink-muted">
+                      Waiting on {t.blockers.map((b) => b.key).join(", ")}
+                    </span>
+                  )}
+                </span>
+                <PriorityIcon priority={t.priority} />
+              </button>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel title="Recent activity" height={LIST_HEIGHT}>
+          {data.recentActivity.length === 0 && <EmptyPanel icon={History}>No activity yet.</EmptyPanel>}
+          <div className="divide-y divide-border">
+            {data.recentActivity.map((act) => (
+              <ActivityRow key={act.id} act={act} />
+            ))}
+          </div>
+        </Panel>
       </Box>
-    </Box>
+    </>
+  );
+}
+
+function TicketKey({ children }: { children: React.ReactNode }) {
+  return <span className="shrink-0 font-mono text-xs font-semibold text-ink-muted">{children}</span>;
+}
+
+function TicketTitle({ children }: { children: React.ReactNode }) {
+  return <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{children}</span>;
+}
+
+function DueLabel({ day, today }: { day: string; today: string }) {
+  const days = differenceInCalendarDays(parseISO(day), parseISO(today));
+  const text = days < 0 ? `${-days}d overdue` : days === 0 ? "Today" : days === 1 ? "Tomorrow" : format(parseISO(day), "EEE, MMM d");
+  return (
+    <span
+      className={cn(
+        "shrink-0 whitespace-nowrap text-[11px] font-semibold",
+        days < 0 ? "text-[#b83434] dark:text-[#f7cccc]" : days <= 1 ? "text-[#8a6104] dark:text-[#f7e2b0]" : "text-ink-muted"
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
+function sprintTimeLeft(endDate: string | null): string {
+  if (!endDate) return "No end date";
+  const days = differenceInCalendarDays(parseISO(dayOf(endDate)), new Date());
+  if (days < 0) return `Ended ${-days}d ago`;
+  if (days === 0) return "Ends today";
+  return `${days} day${days === 1 ? "" : "s"} left`;
+}
+
+function SprintCard({ sprint }: { sprint: DashboardData["activeSprints"][number] }) {
+  return (
+    <Card
+      component={Link}
+      href={`/projects/${sprint.project.key}/board`}
+      sx={{ display: "block", p: 2, minWidth: 0, textDecoration: "none", "&:hover": { borderColor: "primary.main" } }}
+    >
+      <div className="flex items-center gap-2 text-[11px] text-ink-muted">
+        <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: sprint.project.color }} />
+        <span className="font-mono font-semibold">{sprint.project.key}</span>
+        <span className="ml-auto font-semibold">{sprintTimeLeft(sprint.endDate)}</span>
+      </div>
+      <div className="mt-1.5 flex items-baseline gap-3">
+        <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{sprint.name}</span>
+        <span className="text-base font-bold text-ink">{sprint.progressPct}%</span>
+      </div>
+      <p className="truncate text-xs text-ink-muted">{sprint.goal || "No sprint goal"}</p>
+      <LinearProgress variant="determinate" value={sprint.progressPct} aria-label={`${sprint.name} progress`} sx={{ my: 1.25, height: 6 }} />
+      <div className="flex justify-between text-[11px] text-ink-muted">
+        <span>
+          {sprint.doneTickets} of {sprint.totalTickets} tickets
+        </span>
+        <span>
+          {sprint.completedPoints} of {sprint.totalPoints} points
+        </span>
+      </div>
+    </Card>
+  );
+}
+
+const ACTIVITY_VERBS: Record<string, string> = {
+  STATUS_CHANGED: "moved",
+  TICKET_CREATED: "created",
+  COMMENT_ADDED: "commented on",
+  LINK_ADDED: "linked",
+  RELEASE_SHIPPED: "shipped release",
+  SPRINT_COMPLETED: "completed sprint",
+};
+
+function ActivityRow({ act }: { act: DashboardData["recentActivity"][number] }) {
+  const { openTicket } = useAppActions();
+  const verb = act.action === "FIELD_UPDATED" ? `updated ${act.field} on` : ACTIVITY_VERBS[act.action] ?? "updated";
+  return (
+    <div className="flex gap-3 px-4 py-2.5 text-xs">
+      <Avatar name={act.actor.name} color={act.actor.avatarColor} size="sm" />
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-2 break-words text-ink-secondary">
+          <span className="font-semibold text-ink">{act.actor.name}</span> {verb}{" "}
+          {act.ticket && (
+            <button
+              type="button"
+              onClick={() => openTicket(act.ticket!.key)}
+              className="font-mono font-semibold text-[#1a6fbe] hover:underline dark:text-[#6face0]"
+            >
+              {act.ticket.key}
+            </button>
+          )}
+          {act.newValue && <span className="text-ink"> → {act.newValue}</span>}
+        </p>
+        <p className="mt-0.5 truncate text-[11px] text-ink-muted">
+          {formatRelativeTime(act.createdAt)} · {act.project.name}
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -278,52 +337,61 @@ function KpiCard({
   value,
   icon: Icon,
   tone,
-  bg,
   href,
 }: {
   label: string;
   value: number;
-  icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
+  icon: React.ComponentType<{ size?: number }>;
   tone: string;
-  bg: string;
   href: string;
 }) {
   return (
     <Card
       component={Link}
       href={href}
-      sx={{
-        textDecoration: "none",
-        "&:hover": {
-          borderColor: tone,
-          boxShadow: "0 4px 12px rgba(10,37,64,0.1)",
-        },
-      }}
+      sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 1.75, minWidth: 0, textDecoration: "none", "&:hover": { borderColor: tone } }}
     >
-      <CardContent sx={{ p: 2, "&:last-child": { pb: 2 }, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-            {label}
-          </Typography>
-          <Typography sx={{ fontFamily: "var(--font-mono)", fontSize: "1.6rem", fontWeight: 700, color: "text.primary", lineHeight: 1.25, mt: 0.35 }}>
-            {value}
-          </Typography>
-        </Box>
-        <Box
-          sx={{
-            width: 42,
-            height: 42,
-            borderRadius: "10px",
-            bgcolor: bg,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          <Icon size={20} style={{ color: tone }} />
-        </Box>
-      </CardContent>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          width: 38,
+          height: 38,
+          borderRadius: "10px",
+          color: tone,
+          bgcolor: `${tone}1f`,
+        }}
+      >
+        <Icon size={19} />
+      </Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography color="text.primary" sx={{ fontSize: "1.4rem", fontWeight: 700, lineHeight: 1.2 }}>
+          {value}
+        </Typography>
+        <Typography noWrap color="text.secondary" sx={{ fontSize: "0.75rem", fontWeight: 500 }}>
+          {label}
+        </Typography>
+      </Box>
     </Card>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <>
+      <Box sx={KPI_COLUMNS}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} variant="rounded" height={70} />
+        ))}
+      </Box>
+      <Box sx={THREE_COLUMNS}>
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} variant="rounded" height={260} />
+        ))}
+      </Box>
+      <Skeleton variant="rounded" height={LIST_HEIGHT} />
+    </>
   );
 }

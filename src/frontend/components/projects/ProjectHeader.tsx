@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Box, Chip, Tab, Tabs, Typography } from "@mui/material";
-import { CalendarDays, CalendarRange, Inbox, Kanban, ListTodo, Settings, Tag, Zap } from "lucide-react";
+import { CalendarDays, CalendarRange, FileText, Inbox, Kanban, ListTodo, Settings, Tag, Zap } from "lucide-react";
 
 export function ProjectHeader({
   projectKey,
@@ -27,6 +27,7 @@ export function ProjectHeader({
     { href: `${base}/backlog`, label: "Backlog & Sprints", icon: <ListTodo size={15} /> },
     { href: `${base}/timeline`, label: "Timeline", icon: <CalendarRange size={15} /> },
     { href: `${base}/calendar`, label: "Calendar", icon: <CalendarDays size={15} /> },
+    { href: `${base}/pages`, label: "Pages", icon: <FileText size={15} /> },
     { href: `${base}/epics`, label: "Epics", icon: <Zap size={15} /> },
     { href: `${base}/releases`, label: "Releases", icon: <Tag size={15} /> },
     { href: `${base}/forms`, label: "Forms", icon: <Inbox size={15} /> },

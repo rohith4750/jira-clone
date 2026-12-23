@@ -173,6 +173,27 @@ export const resetPasswordSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters").max(100),
 });
 
+const pageTitle = z.string().trim().min(1, "Give this page a title").max(200, "Titles are limited to 200 characters");
+
+export const createPageSchema = z.object({
+  title: pageTitle.optional().default("Untitled page"),
+  parentId: z.string().nullable().optional().default(null),
+});
+
+export const updatePageSchema = z
+  .object({
+    /** The version this edit is based on */
+    version: z.number().int().min(1),
+    title: pageTitle.optional(),
+    content: z.unknown().optional(),
+  })
+  .refine((p) => p.title !== undefined || p.content !== undefined, { message: "Nothing to save" });
+
+export const movePageSchema = z.object({
+  /** Null moves the page to the top level */
+  parentId: z.string().nullable(),
+});
+
 export const createSavedSearchSchema = z.object({
   name: z.string().trim().min(1, "Give this search a name").max(60),
   filters: z.object({

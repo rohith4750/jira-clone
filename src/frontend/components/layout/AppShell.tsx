@@ -11,6 +11,7 @@ import {
   Breadcrumbs,
   Button,
   Chip,
+  CircularProgress,
   Collapse,
   Divider,
   Drawer,
@@ -19,6 +20,7 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Skeleton,
   Toolbar,
   Tooltip,
   Typography,
@@ -31,6 +33,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FileText,
   FolderKanban,
   GitBranch,
   Inbox,
@@ -51,6 +54,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { redirectToLogin } from "@/frontend/api/base-api";
 import { useGetMeQuery, useLogoutMutation } from "@/frontend/api/services/auth-api";
 import { useGetProjectsQuery } from "@/frontend/api/services/projects-api";
 import { useAppActions, useAppDispatch, useAppSelector, useCanCreateTickets, useCurrentUser } from "@/frontend/store/hooks";
@@ -83,7 +87,7 @@ const NAV_ROW_HEIGHT = { xs: 40, lg: 32 };
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const dispatch = useAppDispatch();
-  const { user, unreadCount } = useCurrentUser();
+  const { user, unreadCount, noSession } = useCurrentUser();
   const canCreate = useCanCreateTickets();
   // Keeps the unread badge current on every page
   useGetMeQuery(undefined, { ...useLivePolling(), selectFromResult: () => ({}) });
@@ -136,6 +140,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (isUnknownProject) refetchProjects();
   }, [isUnknownProject, activeProjectKey, refetchProjects]);
 
+  // Without a user the workspace is never shown, only the login page
+  useEffect(() => {
+    if (noSession) redirectToLogin();
+  }, [noSession]);
+
   async function handleLogout() {
     const { error } = await logout();
     if (error) return; // Still signed in; the failure shows as a toast
@@ -159,6 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         { href: `/projects/${activeProject.key}/backlog`, label: "Backlog & Sprints", icon: ListTodo },
         { href: `/projects/${activeProject.key}/timeline`, label: "Timeline", icon: CalendarRange },
         { href: `/projects/${activeProject.key}/calendar`, label: "Calendar", icon: CalendarDays },
+        { href: `/projects/${activeProject.key}/pages`, label: "Pages", icon: FileText },
         { href: `/projects/${activeProject.key}/epics`, label: "Epics & Tree", icon: Zap },
         { href: `/projects/${activeProject.key}/releases`, label: "Releases", icon: Tag },
         { href: `/projects/${activeProject.key}/forms`, label: "Intake Forms", icon: Inbox },
@@ -572,13 +582,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Box>
           )
         ) : (
-          <Button component={Link} href="/login" variant="contained" fullWidth size="small">
-            {isRail ? "In" : "Sign in"}
-          </Button>
+          <Skeleton variant="rounded" height={44} sx={{ bgcolor: "rgba(255,255,255,0.08)" }} />
         )}
       </Box>
     </Box>
   );
+
+  if (noSession) {
+    return (
+      <Box sx={{ display: "flex", height: "100vh", alignItems: "center", justifyContent: "center" }}>
+        <CircularProgress aria-label="Opening the login page" />
+      </Box>
+    );
+  }
 
   const sidebarWidth = collapsed ? DRAWER_COLLAPSED : DRAWER_EXPANDED;
 

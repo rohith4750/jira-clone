@@ -19,6 +19,8 @@ export function useCurrentUser() {
       return {
         user: (!signedOut && data?.user) || null,
         unreadCount: (!signedOut && data?.unreadCount) || 0,
+        /** The session ended, or the first load failed: there is no user to show the app to. */
+        noSession: Boolean(signedOut || (error && !data)),
       };
     },
   });
