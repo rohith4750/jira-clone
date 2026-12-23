@@ -26,6 +26,7 @@ import {
 import {
   BarChart3,
   Bell,
+  CalendarDays,
   CalendarRange,
   ChevronDown,
   ChevronLeft,
@@ -157,6 +158,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         { href: `/projects/${activeProject.key}/board`, label: "Board", icon: Kanban },
         { href: `/projects/${activeProject.key}/backlog`, label: "Backlog & Sprints", icon: ListTodo },
         { href: `/projects/${activeProject.key}/timeline`, label: "Timeline", icon: CalendarRange },
+        { href: `/projects/${activeProject.key}/calendar`, label: "Calendar", icon: CalendarDays },
         { href: `/projects/${activeProject.key}/epics`, label: "Epics & Tree", icon: Zap },
         { href: `/projects/${activeProject.key}/releases`, label: "Releases", icon: Tag },
         { href: `/projects/${activeProject.key}/forms`, label: "Intake Forms", icon: Inbox },

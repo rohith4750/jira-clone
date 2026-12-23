@@ -14,6 +14,9 @@ export interface TicketFilters {
   open?: boolean;
   unassigned?: boolean;
   includeSubtasks?: boolean;
+  /** First and last due date, as yyyy-MM-dd */
+  dueFrom?: string;
+  dueTo?: string;
   limit?: number;
 }
 

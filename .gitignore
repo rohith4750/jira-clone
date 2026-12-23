@@ -20,6 +20,7 @@ yarn-error.log*
 # local env files
 .env
 .env*.local
+.env.production
 
 # uploads
 /uploads/*

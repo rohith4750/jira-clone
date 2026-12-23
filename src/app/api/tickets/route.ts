@@ -37,6 +37,11 @@ export async function GET(req: NextRequest) {
   const mineOnly = searchParams.get("mine") === "true";
   const unassignedOnly = searchParams.get("unassigned") === "true";
   const openOnly = searchParams.get("open") === "true";
+  const dueFrom = searchParams.get("dueFrom");
+  const dueTo = searchParams.get("dueTo");
+  if ([dueFrom, dueTo].some((d) => d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))))) {
+    return NextResponse.json({ error: "dueFrom and dueTo must be dates like 2026-01-31" }, { status: 400 });
+  }
   const limit = Math.min(Number(searchParams.get("limit") || 200), 500);
 
   const where: Prisma.TicketWhereInput = {};
@@ -76,6 +81,12 @@ export async function GET(req: NextRequest) {
   if (releaseId && releaseId !== "all") where.releaseId = releaseId;
   if (labelId && labelId !== "all") {
     where.labels = { some: { labelId } };
+  }
+  if (dueFrom || dueTo) {
+    where.dueDate = {
+      ...(dueFrom ? { gte: new Date(`${dueFrom}T00:00:00.000Z`) } : {}),
+      ...(dueTo ? { lte: new Date(`${dueTo}T23:59:59.999Z`) } : {}),
+    };
   }
   if (openOnly) {
     where.status = { category: { not: "DONE" } };
