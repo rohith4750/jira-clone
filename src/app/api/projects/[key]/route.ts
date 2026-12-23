@@ -35,6 +35,7 @@ export async function GET(
       automationRules: { orderBy: { createdAt: "desc" } },
       intakeForms: { orderBy: { createdAt: "desc" } },
       customFields: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+      slackLogs: { orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
 
@@ -48,7 +49,16 @@ export async function GET(
     project: {
       ...safeProject,
       myRole,
+      // Anyone with this address can post to the Slack channel
+      slackWebhookUrl: roleAtLeast(myRole, "MANAGER") ? project.slackWebhookUrl : null,
       githubWebhookSecretSet: Boolean(githubWebhookSecret),
+      slackEvents: (() => {
+        try {
+          return JSON.parse(project.slackEvents || "[]");
+        } catch {
+          return [];
+        }
+      })(),
     },
   });
 }
@@ -77,9 +87,13 @@ export async function PATCH(
   const denied = await denyUnlessProjectRole(auth.session, existing.id, "MANAGER");
   if (denied) return denied;
 
+  const { slackEvents, ...rest } = parsed.data;
   const project = await prisma.project.update({
     where: { id: existing.id },
-    data: parsed.data,
+    data: {
+      ...rest,
+      ...(slackEvents !== undefined ? { slackEvents: JSON.stringify(slackEvents) } : {}),
+    },
     include: {
       lead: { select: SAFE_USER_SELECT },
       statuses: { orderBy: { order: "asc" } },

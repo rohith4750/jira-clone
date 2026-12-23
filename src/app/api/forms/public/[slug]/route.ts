@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
-import { logActivity, runAutomations } from "@/backend/ticket-events";
+import { dispatchSlackEvent, logActivity, runAutomations } from "@/backend/ticket-events";
 
 export async function GET(
   _req: NextRequest,
@@ -123,6 +123,13 @@ export async function POST(
     action: "FORM_SUBMITTED",
     field: "intakeForm",
     newValue: form.title,
+  });
+
+  await dispatchSlackEvent({
+    projectId: form.projectId,
+    event: "TICKET_CREATED",
+    ticketId: ticket.id,
+    message: `📥 Intake submission *${ticket.key}* via "${form.title}" by ${submitterName}: ${ticket.title}`,
   });
 
   await runAutomations({

@@ -84,7 +84,7 @@ export default function ReposPage() {
         })}
       </div>
       {data.repos.length === 0 && <p className="card px-4 py-10 text-center text-sm text-ink-muted">No project has a repository yet.</p>}
-      <p className="text-xs text-ink-muted">To use a repository you already have, enter its name in the project&apos;s Settings, under GitHub.</p>
+      <p className="text-xs text-ink-muted">To use a repository you already have, enter its name in the project&apos;s Settings, under GitHub &amp; Slack.</p>
 
       <Modal open={creating} onClose={() => setCreating(false)} title="New repository" description={`Created on GitHub under ${data.owner}.`}>
         <form onSubmit={submit("create", handleCreate)} className="space-y-4">

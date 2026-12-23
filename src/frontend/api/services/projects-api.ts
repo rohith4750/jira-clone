@@ -120,6 +120,10 @@ export const projectsApi = baseApi.injectEndpoints({
       query: ({ projectKey, id }) => ({ url: `/projects/${projectKey}/forms`, method: "DELETE", params: { id } }),
       invalidatesTags: ["Project"],
     }),
+    testSlack: build.mutation<unknown, { projectId: string }>({
+      query: (body) => ({ url: "/integrations/slack/test", method: "POST", body }),
+      invalidatesTags: ["Project"],
+    }),
 
     getEpics: build.query<EpicNode[], string>({
       query: (projectKey) => `/projects/${projectKey}/epics`,
@@ -183,6 +187,7 @@ export const {
   useDeleteAutomationMutation,
   useAddIntakeFormMutation,
   useDeleteIntakeFormMutation,
+  useTestSlackMutation,
   useGetEpicsQuery,
   useGetSprintsQuery,
   useCreateSprintMutation,

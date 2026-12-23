@@ -107,6 +107,7 @@ async function main() {
     color: string;
     leadId: string;
     githubRepo: string;
+    slackChannel: string;
     statuses: Array<{ name: string; key: string; category: StatusCategory; color: string; order: number; wipLimit?: number | null; isDefault?: boolean }>;
   }) {
     const existing = await prisma.project.findUnique({
@@ -125,6 +126,9 @@ async function main() {
         color: cfg.color,
         leadId: cfg.leadId,
         githubRepo: cfg.githubRepo,
+        slackChannel: cfg.slackChannel,
+        slackEnabled: true,
+        slackEvents: JSON.stringify(["TICKET_CREATED", "STATUS_CHANGED", "BLOCKED", "RELEASED"]),
         statuses: { create: cfg.statuses },
         members: { create: allUsers.map((u) => ({ userId: u.id, role: u.role })) },
         labels: {
@@ -153,6 +157,7 @@ async function main() {
     color: "#0e9cb0",
     leadId: admin.id,
     githubRepo: "pycube/rfid-telemetry",
+    slackChannel: "#rfid-ops",
     statuses: [
       { name: "To Do", key: "todo", category: StatusCategory.TODO, color: "#66758c", order: 0, isDefault: true },
       { name: "In Progress", key: "in_progress", category: StatusCategory.IN_PROGRESS, color: "#1a6fbe", order: 1, wipLimit: 5 },
@@ -317,6 +322,13 @@ async function main() {
       ],
     });
 
+    await prisma.slackLog.createMany({
+      data: [
+        { projectId: rfid.id, ticketId: createdRfid[6], channel: "#rfid-ops", message: "🚨 Critical bug RFID-6 blocking RFID-7 — memory leak identified in Kafka consumer", status: "LOGGED", createdAt: subDays(now, 1) },
+        { projectId: rfid.id, ticketId: createdRfid[9], channel: "#rfid-ops", message: "🧪 RFID-9 moved to Testing — 50-checkpoint load test running", status: "LOGGED", createdAt: subDays(now, 1) },
+      ],
+    });
+
     await prisma.intakeForm.create({
       data: {
         projectId: rfid.id,
@@ -344,6 +356,7 @@ async function main() {
     color: "#1a6fbe",
     leadId: manager.id,
     githubRepo: "pycube/platform-api",
+    slackChannel: "#platform-api",
     statuses: [
       { name: "Backlog", key: "backlog", category: StatusCategory.TODO, color: "#66758c", order: 0, isDefault: true },
       { name: "Active", key: "active", category: StatusCategory.IN_PROGRESS, color: "#1a6fbe", order: 1, wipLimit: 5 },
@@ -396,6 +409,7 @@ async function main() {
     color: "#1f9d6b",
     leadId: admin.id,
     githubRepo: "pycube/cloud-infra",
+    slackChannel: "#infra-alerts",
     statuses: [
       { name: "To Do", key: "todo", category: StatusCategory.TODO, color: "#66758c", order: 0, isDefault: true },
       { name: "In Progress", key: "in_progress", category: StatusCategory.IN_PROGRESS, color: "#1a6fbe", order: 1, wipLimit: 4 },

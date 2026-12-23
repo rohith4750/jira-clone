@@ -10,6 +10,7 @@ async function main() {
   console.log("🌱 Seeding PyTicket by Pycube database...");
 
   // Clean existing records in reverse dependency order for idempotent re-seeding
+  await prisma.slackLog.deleteMany();
   await prisma.githubLink.deleteMany();
   await prisma.emailOutbox.deleteMany();
   await prisma.notification.deleteMany();
@@ -78,6 +79,9 @@ async function main() {
       color: "#4f46e5",
       leadId: admin.id,
       githubRepo: "pycube/pyticket-core",
+      slackChannel: "#pyticket-core",
+      slackEnabled: true,
+      slackEvents: JSON.stringify(["TICKET_CREATED", "STATUS_CHANGED", "RELEASED", "BLOCKED"]),
       ticketSeq: 22,
     },
   });
@@ -90,6 +94,9 @@ async function main() {
       color: "#0891b2",
       leadId: manager.id,
       githubRepo: "pycube/cloud-portal",
+      slackChannel: "#cloud-portal",
+      slackEnabled: true,
+      slackEvents: JSON.stringify(["STATUS_CHANGED", "RELEASED"]),
       ticketSeq: 8,
     },
   });
@@ -199,7 +206,7 @@ async function main() {
     data: {
       projectId: pytProject.id,
       name: "v2.0.0",
-      description: "Enterprise automation: Custom workflows per project, GitHub integration, Automation rules & Intake forms.",
+      description: "Enterprise automation: Custom workflows per project, GitHub/Slack integrations, Automation rules & Intake forms.",
       status: ReleaseStatus.UNRELEASED,
       releaseDate: addDays(now, 35),
     },
@@ -235,7 +242,7 @@ async function main() {
     data: {
       projectId: pytProject.id,
       name: "Sprint 2 — Velocity & Links",
-      goal: "Deliver sprint planning, blocking ticket links, reports, and GitHub links.",
+      goal: "Deliver sprint planning, blocking ticket links, reports, and GitHub/Slack notifications.",
       status: SprintStatus.ACTIVE,
       order: 2,
       startDate: subDays(now, 7),
@@ -337,7 +344,7 @@ async function main() {
       key: "PYT-3",
       projectId: pytProject.id,
       title: "Integrations, Automations & Intake Forms",
-      description: "Connect GitHub PRs/commits, trigger-action automation rules, and shareable intake forms.",
+      description: "Connect GitHub PRs/commits, Slack notifications, trigger-action automation rules, and shareable intake forms.",
       type: TicketType.EPIC,
       priority: TicketPriority.MEDIUM,
       statusId: pytTodo.id,
@@ -681,8 +688,8 @@ async function main() {
       number: 19,
       key: "PYT-19",
       projectId: pytProject.id,
-      title: "Build email retry queue with exponential backoff",
-      description: "Ensure transient SMTP errors retry up to 4 times and record the final delivery status in EmailOutbox.",
+      title: "Build Slack webhook retry queue with exponential backoff",
+      description: "Ensure transient Slack 429/5xx errors retry up to 3 times and log final delivery status in SlackLog.",
       type: TicketType.TASK,
       priority: TicketPriority.MEDIUM,
       statusId: pytTodo.id,
@@ -891,7 +898,7 @@ async function main() {
   });
 
   // -------------------------------------------------------------------------
-  // 13. Comments, GitHub Links, Activity Logs, Notifications
+  // 13. Comments, GitHub Links, Activity Logs, Slack Logs, Notifications
   // -------------------------------------------------------------------------
   await prisma.comment.createMany({
     data: [
@@ -993,6 +1000,35 @@ async function main() {
     ],
   });
 
+  await prisma.slackLog.createMany({
+    data: [
+      {
+        projectId: pytProject.id,
+        ticketId: t7.id,
+        channel: "#pyticket-core",
+        message: "🚨 Critical bug PYT-7 moved to In Progress — blocking PYT-8",
+        status: "LOGGED",
+        createdAt: subDays(now, 2),
+      },
+      {
+        projectId: pytProject.id,
+        ticketId: t9.id,
+        channel: "#pyticket-core",
+        message: "👀 PYT-9 (Add red 'Blocked' badge) moved to In Review · PR #142 opened",
+        status: "LOGGED",
+        createdAt: subDays(now, 1),
+      },
+      {
+        projectId: pytProject.id,
+        ticketId: t11.id,
+        channel: "#pyticket-core",
+        message: "✅ PYT-11 (@mention autocomplete) completed & PR #139 merged!",
+        status: "LOGGED",
+        createdAt: subDays(now, 2),
+      },
+    ],
+  });
+
   await prisma.notification.createMany({
     data: [
       {
@@ -1070,6 +1106,19 @@ async function main() {
         actionValue: manager.id,
         executionCount: 14,
         lastRunAt: subDays(now, 1),
+      },
+      {
+        projectId: pytProject.id,
+        name: "Post Slack alert on Critical tickets",
+        description: "Sends a Slack notification to #pyticket-core whenever a Critical priority ticket is created.",
+        enabled: true,
+        triggerEvent: "TICKET_CREATED",
+        conditionField: "priority",
+        conditionValue: "CRITICAL",
+        actionType: "POST_SLACK",
+        actionValue: "New CRITICAL ticket created — immediate triage requested!",
+        executionCount: 3,
+        lastRunAt: subDays(now, 4),
       },
       {
         projectId: pytProject.id,

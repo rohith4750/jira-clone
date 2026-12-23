@@ -59,6 +59,10 @@ export const updateProjectSchema = z.object({
     .nullable()
     .optional(),
   githubWebhookSecret: z.string().trim().min(16, "Webhook secret must be at least 16 characters").max(120).nullable().optional(),
+  slackWebhookUrl: z.string().max(400).nullable().optional(),
+  slackChannel: z.string().max(80).nullable().optional(),
+  slackEnabled: z.boolean().optional(),
+  slackEvents: z.array(z.string()).optional(),
 });
 
 export const createStatusSchema = z.object({
@@ -270,6 +274,7 @@ export const createAutomationSchema = z.object({
     "NOTIFY_USER",
     "ASSIGN_USER",
     "SET_PRIORITY",
+    "POST_SLACK",
     "MOVE_PARENT_TO_STATUS",
   ]),
   actionValue: z.string().min(1),

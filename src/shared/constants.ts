@@ -156,7 +156,7 @@ export const PERMISSION_MATRIX = [
   { capability: "Create, start & complete sprints", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Create & ship releases / versions", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Create projects & edit custom workflows", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
-  { capability: "Configure automation rules, forms & GitHub", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
+  { capability: "Configure automation rules, forms, GitHub & Slack", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Manage users, roles & account status", ADMIN: true, MANAGER: false, MEMBER: false, VIEWER: false },
   { capability: "Delete projects permanently", ADMIN: true, MANAGER: false, MEMBER: false, VIEWER: false },
 ];
