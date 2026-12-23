@@ -63,9 +63,9 @@ function LoginContent() {
 
   return (
     <Box sx={{ display: "flex", height: "100dvh", overflow: "hidden", bgcolor: "background.default" }}>
-      {/* Left 44%: Official Pycube DS Navy Hero Panel */}
+      {/* Left 44%: Navy hero panel */}
       <Box
-        className="pycube-hero-gradient"
+        className="auth-hero-gradient"
         sx={{
           display: { xs: "none", lg: "flex" },
           width: "44%",
@@ -80,7 +80,7 @@ function LoginContent() {
       >
         <Box sx={{ maxWidth: 360, textAlign: "center" }}>
           <Box sx={{ display: "flex", justifyContent: "center", mb: 3 }}>
-            <PyTicketLogo dark showProductTag={false} className="scale-110" />
+            <PyTicketLogo dark className="scale-110" />
           </Box>
           <Typography
             sx={{
@@ -116,7 +116,7 @@ function LoginContent() {
         </Box>
 
         <Typography sx={{ position: "absolute", bottom: 24, fontSize: "0.68rem", color: "rgba(255,255,255,0.45)" }}>
-          © 2026 Pycube · PyTicket Platform
+          © 2026 PyTicket
         </Typography>
       </Box>
 

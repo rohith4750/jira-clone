@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   const log = await dispatchSlackEvent({
     projectId: body.projectId,
     event: "TEST",
-    message: `👋 Test notification from *PyTicket by Pycube* triggered by ${auth.session.name}. Slack integration is active!`,
+    message: `👋 Test notification from *PyTicket* triggered by ${auth.session.name}. Slack integration is active!`,
     force: true,
   });
 

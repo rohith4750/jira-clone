@@ -719,20 +719,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Typography sx={{ fontWeight: 700, fontSize: "0.84rem", color: "text.primary" }}>
                     PyTicket Workspace
                   </Typography>
-                  <Chip
-                    size="small"
-                    label="Pycube Standard"
-                    color="secondary"
-                    variant="outlined"
-                    sx={{
-                      display: { xs: "none", md: "inline-flex" },
-                      height: 20,
-                      fontSize: "0.62rem",
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.06em",
-                    }}
-                  />
                 </Box>
               )}
             </Box>

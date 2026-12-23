@@ -26,7 +26,7 @@ export const authApi = baseApi.injectEndpoints({
           name: user.name,
           role: user.role,
           title: user.title,
-          department: "Pycube",
+          department: "",
           avatarColor: user.avatarColor,
           isActive: true,
         },

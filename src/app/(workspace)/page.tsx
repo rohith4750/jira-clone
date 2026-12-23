@@ -62,7 +62,7 @@ export default function DashboardPage() {
             color="secondary"
             variant="outlined"
             icon={<Sparkles size={12} style={{ marginLeft: 6 }} />}
-            label="Pycube Command Center"
+            label="Command Center"
             sx={{ height: 22, fontSize: "0.68rem", mb: 1 }}
           />
           <Typography variant="h5" color="text.primary" sx={{ fontWeight: 700 }}>
