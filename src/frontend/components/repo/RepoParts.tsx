@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { MenuItem, Select } from "@mui/material";
 import { ArrowRight, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Loader2 } from "lucide-react";
 import { getErrorMessage } from "@/frontend/api/errors";
 import { TicketText } from "@/frontend/components/repo/RepoText";
@@ -28,13 +29,17 @@ export function RepoStatus({ error }: { error?: unknown }) {
 
 export function BranchSelect({ value, onChange, label = "Branch" }: { value: string; label?: string; onChange: (branch: string) => void }) {
   const { branches } = useRepo();
+  const known = branches.map((b) => b.name);
+  // The value can also be a commit, or a branch that is gone
+  const names = known.includes(value) ? known : [value, ...known];
   return (
-    <select aria-label={label} className="input-field w-auto max-w-[240px] font-mono text-xs" value={value} onChange={(e) => onChange(e.target.value)}>
-      {!branches.some((b) => b.name === value) && <option value={value}>{value}</option>}
-      {branches.map((b) => (
-        <option key={b.name} value={b.name}>{b.name}</option>
+    <Select size="small" className="min-w-[180px] max-w-[240px]" inputProps={{ "aria-label": label }} value={value} onChange={(e) => onChange(e.target.value)}>
+      {names.map((name) => (
+        <MenuItem key={name} value={name}>
+          <span title={name} className="truncate font-mono text-xs">{name}</span>
+        </MenuItem>
       ))}
-    </select>
+    </Select>
   );
 }
 

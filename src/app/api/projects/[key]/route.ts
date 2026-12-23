@@ -73,7 +73,10 @@ export async function PATCH(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  const denied = await denyUnlessProjectRole(auth.session, existing.id, "MANAGER");
+  // Managers may connect GitHub; the project's own details are for admins
+  const { name, description, color, leadId } = parsed.data;
+  const editsDetails = [name, description, color, leadId].some((value) => value !== undefined);
+  const denied = await denyUnlessProjectRole(auth.session, existing.id, editsDetails ? "ADMIN" : "MANAGER");
   if (denied) return denied;
 
   const project = await prisma.project.update({
@@ -106,6 +109,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  await prisma.project.delete({ where: { id: existing.id } });
+  // Tickets go first: the database refuses to delete a status that still has tickets
+  await prisma.$transaction([
+    prisma.ticket.deleteMany({ where: { projectId: existing.id } }),
+    prisma.project.delete({ where: { id: existing.id } }),
+  ]);
   return NextResponse.json({ ok: true });
 }

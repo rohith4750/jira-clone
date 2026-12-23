@@ -3,11 +3,13 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { MenuItem } from "@mui/material";
 import { AlertTriangle, FileCode2, Lock, Plus } from "lucide-react";
 import { useCreateRepoMutation, useGetReposQuery } from "@/frontend/api/services/repo-api";
 import { RepoStatus } from "@/frontend/components/repo/RepoParts";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { Modal } from "@/frontend/components/ui/Modal";
+import { SelectField } from "@/frontend/components/ui/PageParts";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { formatRelativeTime } from "@/shared/utils";
 
@@ -95,14 +97,11 @@ export default function ReposPage() {
 
       <Modal open={creating} onClose={() => setCreating(false)} title="New repository" description={`Created on GitHub under ${data.owner}.`}>
         <form onSubmit={submit("create", handleCreate)} className="space-y-4">
-          <div>
-            <label htmlFor="repo-project" className="mb-1 block text-xs font-medium text-ink-secondary">Project</label>
-            <select id="repo-project" className="input-field" value={form.projectKey} onChange={(e) => setForm({ ...form, projectKey: e.target.value })}>
-              {data.available.map((p) => (
-                <option key={p.key} value={p.key}>{p.name}</option>
-              ))}
-            </select>
-          </div>
+          <SelectField label="Project" required value={form.projectKey} onChange={(projectKey) => setForm({ ...form, projectKey })}>
+            {data.available.map((p) => (
+              <MenuItem key={p.key} value={p.key}>{p.name}</MenuItem>
+            ))}
+          </SelectField>
           <div>
             <label htmlFor="repo-name" className="mb-1 block text-xs font-medium text-ink-secondary">Name</label>
             <input id="repo-name" required maxLength={100} pattern="[A-Za-z0-9_.\-]+" title="Letters, numbers, dots, dashes and underscores" className="input-field font-mono" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

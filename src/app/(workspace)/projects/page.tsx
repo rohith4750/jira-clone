@@ -16,19 +16,32 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { AlertOctagon, ArrowRight, Kanban, ListTodo, Plus, Settings } from "lucide-react";
-import { useCreateProjectMutation, useGetProjectsQuery } from "@/frontend/api/services/projects-api";
+import { AlertOctagon, ArrowRight, Kanban, ListTodo, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+import {
+  useCreateProjectMutation,
+  useDeleteProjectMutation,
+  useGetProjectsQuery,
+  useUpdateProjectMutation,
+} from "@/frontend/api/services/projects-api";
 import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
 import { Avatar } from "@/frontend/components/ui/Badges";
+import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { Modal } from "@/frontend/components/ui/Modal";
 import { DEFAULT_WORKFLOW_PRESETS, PROJECT_COLORS } from "@/shared/constants";
+import type { ProjectSummaryDTO } from "@/shared/types";
 
 export default function ProjectsPage() {
   const { user } = useCurrentUser();
   const { toast } = useAppActions();
   const { data: projects = [], isLoading: loading } = useGetProjectsQuery({});
   const [createProject, { isLoading: creating }] = useCreateProjectMutation();
+  const [updateProject, { isLoading: updating }] = useUpdateProjectMutation();
+  const [deleteProject, { isLoading: deleting }] = useDeleteProjectMutation();
+  const confirm = useConfirm();
+  const saving = creating || updating;
   const [modalOpen, setModalOpen] = useState(false);
+  /** The project being edited, or null for a new one */
+  const [editing, setEditing] = useState<ProjectSummaryDTO | null>(null);
 
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
@@ -37,9 +50,21 @@ export default function ProjectsPage() {
   const [preset, setPreset] = useState<"pyticket" | "kanban" | "product">("pyticket");
 
   const canCreate = user?.role === "ADMIN" || user?.role === "MANAGER";
+  const isAdmin = user?.role === "ADMIN";
+
+  function openForm(project: ProjectSummaryDTO | null) {
+    setEditing(project);
+    setName(project?.name ?? "");
+    setKey(project?.key ?? "");
+    setDescription(project?.description ?? "");
+    setColor(project?.color ?? PROJECT_COLORS[0]);
+    setModalOpen(true);
+  }
 
   function handleNameChange(val: string) {
     setName(val);
+    // A project keeps its key: every ticket's key starts with it
+    if (editing) return;
     if (!key || key === val.slice(0, key.length).toUpperCase().replace(/[^A-Z0-9]/g, "")) {
       const auto = val
         .split(" ")
@@ -53,15 +78,32 @@ export default function ProjectsPage() {
     }
   }
 
-  async function handleCreate(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (editing) {
+      const { error } = await updateProject({ projectKey: editing.key, name: name.trim(), description, color });
+      if (error) return;
+      toast("Project updated");
+      setModalOpen(false);
+      return;
+    }
     const { data: project } = await createProject({ name, key: key.toUpperCase(), description, color, preset });
     if (!project) return;
     toast(`Project ${project.name} created!`);
     setModalOpen(false);
-    setName("");
-    setKey("");
-    setDescription("");
+  }
+
+  async function handleDelete(project: ProjectSummaryDTO) {
+    const count = project.stats.totalTickets;
+    const confirmed = await confirm({
+      title: `Delete ${project.name}?`,
+      description: `This permanently deletes the project with its ${count} ${count === 1 ? "ticket" : "tickets"}, sprints, releases and docs. It can't be undone.`,
+      confirmLabel: "Delete project",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    const { error } = await deleteProject(project.key);
+    if (!error) toast(`Deleted ${project.name}`);
   }
 
   return (
@@ -74,7 +116,7 @@ export default function ProjectsPage() {
           </Typography>
         </Box>
         {canCreate && (
-          <Button variant="contained" startIcon={<Plus size={15} />} onClick={() => setModalOpen(true)}>
+          <Button variant="contained" startIcon={<Plus size={15} />} onClick={() => openForm(null)}>
             Create Project
           </Button>
         )}
@@ -117,11 +159,29 @@ export default function ProjectsPage() {
                       </Typography>
                     </Box>
                   </Box>
-                  <Tooltip title="Workflow & Settings" arrow>
-                    <IconButton component={Link} href={`/projects/${p.key}/settings`} size="small">
-                      <Settings size={16} />
-                    </IconButton>
-                  </Tooltip>
+                  <Box sx={{ display: "flex", flexShrink: 0 }}>
+                    {isAdmin && (
+                      <>
+                        <Tooltip title="Edit project" arrow>
+                          <IconButton aria-label={`Edit ${p.name}`} size="small" onClick={() => openForm(p)}>
+                            <Pencil size={16} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Delete project" arrow>
+                          <span>
+                            <IconButton aria-label={`Delete ${p.name}`} size="small" disabled={deleting} onClick={() => handleDelete(p)} sx={{ "&:hover": { color: "error.main" } }}>
+                              <Trash2 size={16} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      </>
+                    )}
+                    <Tooltip title="Workflow & Settings" arrow>
+                      <IconButton component={Link} href={`/projects/${p.key}/settings`} size="small">
+                        <Settings size={16} />
+                      </IconButton>
+                    </Tooltip>
+                  </Box>
                 </Box>
 
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 1.5, flex: 1, lineHeight: 1.55 }}>
@@ -187,11 +247,11 @@ export default function ProjectsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Create Project"
-        description="Pick a workflow preset now — you can customize columns and rules anytime."
+        title={editing ? "Edit Project" : "Create Project"}
+        description={editing ? "The key can't change, because ticket keys start with it." : "Pick a workflow preset now — you can customize columns and rules anytime."}
         size="lg"
       >
-        <Box component="form" onSubmit={handleCreate} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <Box component="form" onSubmit={handleSave} sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr" }, gap: 1.5 }}>
             <TextField
               label="Project Name"
@@ -204,6 +264,7 @@ export default function ProjectsPage() {
             <TextField
               label="Key"
               required
+              disabled={Boolean(editing)}
               size="small"
               slotProps={{ htmlInput: { maxLength: 8, style: { fontFamily: "var(--font-mono)", textTransform: "uppercase" } } }}
               placeholder="MSA"
@@ -236,7 +297,7 @@ export default function ProjectsPage() {
               ))}
             </Box>
           </Box>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+          {!editing && <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
               Workflow Preset
             </Typography>
@@ -257,12 +318,12 @@ export default function ProjectsPage() {
                 </Card>
               )
             )}
-          </Box>
+          </Box>}
           <Divider />
           <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
             <Button variant="outlined" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={creating} startIcon={creating ? <CircularProgress size={14} color="inherit" /> : null}>
-              Create Project
+            <Button type="submit" variant="contained" disabled={saving} startIcon={saving ? <CircularProgress size={14} color="inherit" /> : null}>
+              {editing ? "Save Changes" : "Create Project"}
             </Button>
           </Box>
         </Box>

@@ -37,6 +37,10 @@ export const projectsApi = baseApi.injectEndpoints({
       query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}`, method: "PATCH", body }),
       invalidatesTags: ["Project"],
     }),
+    deleteProject: build.mutation<unknown, string>({
+      query: (projectKey) => ({ url: `/projects/${projectKey}`, method: "DELETE" }),
+      invalidatesTags: ["Project", "Ticket", "Sprint", "Release", "Page", "Repo", "Notification"],
+    }),
 
     addStatus: build.mutation<unknown, ProjectBody>({
       query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}/statuses`, method: "POST", body }),
@@ -140,6 +144,11 @@ export const projectsApi = baseApi.injectEndpoints({
       query: ({ id, ...body }) => ({ url: `/sprints/${id}`, method: "PATCH", body }),
       invalidatesTags: ["Sprint"],
     }),
+    /** Its tickets go back to the backlog. */
+    deleteSprint: build.mutation<unknown, string>({
+      query: (id) => ({ url: `/sprints/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Sprint", "Ticket"],
+    }),
     completeSprint: build.mutation<
       { completedCount: number; movedCount: number; movedTo: string },
       CompleteSprintInput
@@ -169,6 +178,7 @@ export const {
   useGetProjectQuery,
   useCreateProjectMutation,
   useUpdateProjectMutation,
+  useDeleteProjectMutation,
   useAddStatusMutation,
   useReorderStatusesMutation,
   useDeleteStatusMutation,
@@ -187,6 +197,7 @@ export const {
   useGetSprintsQuery,
   useCreateSprintMutation,
   useUpdateSprintMutation,
+  useDeleteSprintMutation,
   useCompleteSprintMutation,
   useGetReleasesQuery,
   useCreateReleaseMutation,

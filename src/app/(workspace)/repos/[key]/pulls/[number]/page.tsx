@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useParams } from "next/navigation";
+import { MenuItem } from "@mui/material";
 import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileDiff, GitMerge, MessageSquare, XCircle } from "lucide-react";
 import { useActOnPullMutation, useGetPullQuery } from "@/frontend/api/services/repo-api";
 import { useGetMeQuery } from "@/frontend/api/services/auth-api";
@@ -12,6 +13,7 @@ import { GithubHtml, TicketText } from "@/frontend/components/repo/RepoText";
 import { Avatar } from "@/frontend/components/ui/Badges";
 import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
+import { SelectField } from "@/frontend/components/ui/PageParts";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { useAppActions } from "@/frontend/store/hooks";
 import { pullRequestKeys } from "@/shared/repos";
@@ -238,14 +240,11 @@ function ReviewPanel({
 
       {repo.canMerge && (
         <section className="space-y-3 px-5 py-4">
-          <label className="block space-y-1.5">
-            <span className="block text-[13px] font-bold text-ink">Merge method</span>
-            <select className="input-field" value={method} onChange={(e) => setMethod(e.target.value as MergeMethod)}>
-              {repo.mergeMethods.map((m) => (
-                <option key={m} value={m}>{METHODS[m]}</option>
-              ))}
-            </select>
-          </label>
+          <SelectField label="Merge method" value={method} onChange={(value) => setMethod(value as MergeMethod)}>
+            {repo.mergeMethods.map((m) => (
+              <MenuItem key={m} value={m}>{METHODS[m]}</MenuItem>
+            ))}
+          </SelectField>
           {tickets.length > 0 && (
             <p className="text-xs text-ink-secondary">Merging moves <TicketText>{tickets.join(", ")}</TicketText> to Done.</p>
           )}
