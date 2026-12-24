@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
         stats: {
           totalTickets: 0,
           doneTickets: 0,
+          inProgressTickets: 0,
           blockedTickets: 0,
           activeSprintName: null,
           progressPct: 0,
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
   const summaries = projects.map((p) => {
     const totalTickets = p.tickets.length;
     const doneTickets = p.tickets.filter((t) => t.status.category === "DONE").length;
+    const inProgressTickets = p.tickets.filter((t) => t.status.category === "IN_PROGRESS").length;
     const blockedTickets = p.tickets.filter((t) => computeBlockedInfo(t).isBlocked).length;
     const progressPct = totalTickets > 0 ? Math.round((doneTickets / totalTickets) * 100) : 0;
 
@@ -99,6 +101,7 @@ export async function GET(req: NextRequest) {
       stats: {
         totalTickets,
         doneTickets,
+        inProgressTickets,
         blockedTickets,
         activeSprintName: p.sprints[0]?.name ?? null,
         progressPct,

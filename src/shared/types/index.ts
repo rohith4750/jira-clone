@@ -215,6 +215,7 @@ export interface ProjectSummaryDTO {
   stats: {
     totalTickets: number;
     doneTickets: number;
+    inProgressTickets: number;
     blockedTickets: number;
     activeSprintName: string | null;
     progressPct: number;

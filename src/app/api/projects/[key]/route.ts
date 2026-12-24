@@ -109,10 +109,13 @@ export async function DELETE(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  // Tickets go first: the database refuses to delete a status that still has tickets
-  await prisma.$transaction([
-    prisma.ticket.deleteMany({ where: { projectId: existing.id } }),
-    prisma.project.delete({ where: { id: existing.id } }),
-  ]);
+  // Checked in the delete itself, so a ticket created at the same moment is safe too
+  const { count } = await prisma.project.deleteMany({ where: { id: existing.id, tickets: { none: {} } } });
+  if (count === 0) {
+    return NextResponse.json(
+      { error: `${existing.name} still has tickets, so it can't be deleted. Delete its tickets first.` },
+      { status: 409 }
+    );
+  }
   return NextResponse.json({ ok: true });
 }

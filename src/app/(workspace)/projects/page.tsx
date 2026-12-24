@@ -1,22 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Divider,
-  IconButton,
-  LinearProgress,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { AlertOctagon, ArrowRight, Kanban, ListTodo, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+import { Box, Button, Card, CircularProgress, Divider, TextField, Typography } from "@mui/material";
+import { FolderKanban, Plus, Search } from "lucide-react";
 import {
   useCreateProjectMutation,
   useDeleteProjectMutation,
@@ -24,21 +10,26 @@ import {
   useUpdateProjectMutation,
 } from "@/frontend/api/services/projects-api";
 import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
-import { Avatar } from "@/frontend/components/ui/Badges";
+import { ProjectCard } from "@/frontend/components/projects/ProjectCard";
 import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { Modal } from "@/frontend/components/ui/Modal";
+import { EmptyState, PageHeader } from "@/frontend/components/ui/PageParts";
 import { DEFAULT_WORKFLOW_PRESETS, PROJECT_COLORS } from "@/shared/constants";
+import { plural } from "@/shared/utils";
 import type { ProjectSummaryDTO } from "@/shared/types";
+
+const GRID = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
 
 export default function ProjectsPage() {
   const { user } = useCurrentUser();
   const { toast } = useAppActions();
-  const { data: projects = [], isLoading: loading } = useGetProjectsQuery({});
+  const { data: projects = [], isLoading: loading, isError } = useGetProjectsQuery({});
   const [createProject, { isLoading: creating }] = useCreateProjectMutation();
   const [updateProject, { isLoading: updating }] = useUpdateProjectMutation();
   const [deleteProject, { isLoading: deleting }] = useDeleteProjectMutation();
   const confirm = useConfirm();
   const saving = creating || updating;
+  const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   /** The project being edited, or null for a new one */
   const [editing, setEditing] = useState<ProjectSummaryDTO | null>(null);
@@ -51,6 +42,9 @@ export default function ProjectsPage() {
 
   const canCreate = user?.role === "ADMIN" || user?.role === "MANAGER";
   const isAdmin = user?.role === "ADMIN";
+
+  const q = search.trim().toLowerCase();
+  const shown = projects.filter((p) => [p.name, p.key, p.lead.name].some((text) => text.toLowerCase().includes(q)));
 
   function openForm(project: ProjectSummaryDTO | null) {
     setEditing(project);
@@ -94,10 +88,9 @@ export default function ProjectsPage() {
   }
 
   async function handleDelete(project: ProjectSummaryDTO) {
-    const count = project.stats.totalTickets;
     const confirmed = await confirm({
       title: `Delete ${project.name}?`,
-      description: `This permanently deletes the project with its ${count} ${count === 1 ? "ticket" : "tickets"}, sprints, releases and docs. It can't be undone.`,
+      description: "This permanently deletes the project with its sprints, releases and docs. It can't be undone.",
       confirmLabel: "Delete project",
       tone: "danger",
     });
@@ -107,141 +100,48 @@ export default function ProjectsPage() {
   }
 
   return (
-    <Box className="page-body">
-      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 2 }}>
-        <Box>
-          <Typography variant="h5" sx={{ fontWeight: 700 }}>Projects</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            Every project ships with its own custom workflow, backlog, sprints, releases, and automation rules.
-          </Typography>
-        </Box>
-        {canCreate && (
-          <Button variant="contained" startIcon={<Plus size={15} />} onClick={() => openForm(null)}>
-            Create Project
-          </Button>
-        )}
-      </Box>
+    <div className="page-body">
+      <PageHeader
+        title="Projects"
+        description="See how each project is going, and open its board, backlog, docs or code."
+        actions={
+          <>
+            {projects.length > 1 && (
+              <>
+                <span role="status" className="text-[13px] text-ink-muted">
+                  {q ? `${shown.length} of ${plural(projects.length, "project")}` : plural(projects.length, "project")}
+                </span>
+                <div className="relative w-64">
+                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted" />
+                  <input className="input-field pl-8" aria-label="Find a project" placeholder="Find by name, key or lead…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                </div>
+              </>
+            )}
+            {canCreate && <button type="button" className="btn-primary" onClick={() => openForm(null)}><Plus size={15} /> Create project</button>}
+          </>
+        }
+      />
 
       {loading ? (
-        <Box sx={{ display: "flex", height: 240, alignItems: "center", justifyContent: "center" }}>
-          <CircularProgress />
-        </Box>
-      ) : (
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "repeat(3, 1fr)" }, gap: 2 }}>
-          {projects.map((p) => (
-            <Card key={p.id} sx={{ display: "flex", flexDirection: "column", "&:hover": { boxShadow: "0 4px 14px rgba(10,37,64,0.12)" } }}>
-              <CardContent sx={{ p: 2.5, flex: 1, display: "flex", flexDirection: "column" }}>
-                <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 1.5 }}>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
-                    <Box
-                      sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: "10px",
-                        bgcolor: p.color,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: "0.82rem",
-                        fontWeight: 800,
-                        color: "#fff",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {p.key.slice(0, 2)}
-                    </Box>
-                    <Box sx={{ minWidth: 0 }}>
-                      <Link href={`/projects/${p.key}/board`} className="block truncate text-base font-bold text-ink hover:text-[#1a6fbe]">
-                        {p.name}
-                      </Link>
-                      <Typography sx={{ fontFamily: "var(--font-mono)", fontSize: "0.7rem", color: "text.secondary" }}>
-                        {p.key}
-                      </Typography>
-                    </Box>
-                  </Box>
-                  <Box sx={{ display: "flex", flexShrink: 0 }}>
-                    {isAdmin && (
-                      <>
-                        <Tooltip title="Edit project" arrow>
-                          <IconButton aria-label={`Edit ${p.name}`} size="small" onClick={() => openForm(p)}>
-                            <Pencil size={16} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Delete project" arrow>
-                          <span>
-                            <IconButton aria-label={`Delete ${p.name}`} size="small" disabled={deleting} onClick={() => handleDelete(p)} sx={{ "&:hover": { color: "error.main" } }}>
-                              <Trash2 size={16} />
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                      </>
-                    )}
-                    <Tooltip title="Workflow & Settings" arrow>
-                      <IconButton component={Link} href={`/projects/${p.key}/settings`} size="small">
-                        <Settings size={16} />
-                      </IconButton>
-                    </Tooltip>
-                  </Box>
-                </Box>
-
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 1.5, flex: 1, lineHeight: 1.55 }}>
-                  {p.description || "No description provided."}
-                </Typography>
-
-                <Box sx={{ mt: 2, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5 }}>
-                  {p.statuses.map((s, idx) => (
-                    <React.Fragment key={s.id}>
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        label={s.name}
-                        icon={<Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: s.color, ml: 0.75 }} />}
-                        sx={{ height: 20, fontSize: "0.62rem" }}
-                      />
-                      {idx < p.statuses.length - 1 && <ArrowRight size={9} className="text-ink-muted shrink-0" />}
-                    </React.Fragment>
-                  ))}
-                </Box>
-
-                <Box sx={{ mt: 2.25 }}>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", fontSize: "0.72rem", mb: 0.75 }}>
-                    <span className="text-ink-muted">{p.stats.doneTickets} / {p.stats.totalTickets} tickets done</span>
-                    <span className="font-mono font-bold text-ink">{p.stats.progressPct}%</span>
-                  </Box>
-                  <LinearProgress variant="determinate" value={p.stats.progressPct} sx={{ height: 6 }} />
-                </Box>
-
-                <Divider sx={{ my: 2 }} />
-
-                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
-                    <Avatar name={p.lead.name} color={p.lead.avatarColor} size="xs" />
-                    <Typography variant="caption" color="text.secondary" noWrap>
-                      {p.lead.name}
-                    </Typography>
-                    {p.stats.blockedTickets > 0 && (
-                      <Chip
-                        size="small"
-                        color="error"
-                        icon={<AlertOctagon size={10} style={{ color: "#fff", marginLeft: 5 }} />}
-                        label={p.stats.blockedTickets}
-                        sx={{ height: 18, fontSize: "0.62rem", fontWeight: 700 }}
-                      />
-                    )}
-                  </Box>
-                  <Box sx={{ display: "flex", gap: 0.75 }}>
-                    <Button component={Link} href={`/projects/${p.key}/backlog`} size="small" color="inherit" startIcon={<ListTodo size={13} />} sx={{ fontSize: "0.72rem" }}>
-                      Backlog
-                    </Button>
-                    <Button component={Link} href={`/projects/${p.key}/board`} variant="contained" size="small" startIcon={<Kanban size={13} />} sx={{ fontSize: "0.72rem" }}>
-                      Board
-                    </Button>
-                  </Box>
-                </Box>
-              </CardContent>
-            </Card>
+        <div role="status" aria-label="Loading projects" className={GRID}>
+          {[0, 1, 2].map((n) => <div key={n} className="card h-[205px] animate-pulse bg-surface-muted motion-reduce:animate-none" />)}
+        </div>
+      ) : shown.length > 0 ? (
+        <div className={GRID}>
+          {shown.map((p) => (
+            <ProjectCard key={p.id} project={p} canManage={isAdmin} deleting={deleting} onEdit={() => openForm(p)} onDelete={() => handleDelete(p)} />
           ))}
-        </Box>
+        </div>
+      ) : isError ? null : (
+        <section className="card">
+          {q ? (
+            <EmptyState icon={Search} title={`No projects match “${search.trim()}”`} action={<button type="button" className="btn-secondary" onClick={() => setSearch("")}>Clear search</button>} />
+          ) : (
+            <EmptyState icon={FolderKanban} title="No projects yet">
+              {canCreate ? "Create one to start planning work." : "Ask a manager to create one."}
+            </EmptyState>
+          )}
+        </section>
       )}
 
       <Modal
@@ -290,6 +190,8 @@ export default function ProjectsPage() {
                 <button
                   key={c}
                   type="button"
+                  aria-label={`Color ${c}`}
+                  aria-pressed={color === c}
                   onClick={() => setColor(c)}
                   className={`h-7 w-7 rounded-lg transition ${color === c ? "ring-2 ring-offset-2 ring-[#1a6fbe] scale-105" : "opacity-80 hover:opacity-100"}`}
                   style={{ backgroundColor: c }}
@@ -328,6 +230,6 @@ export default function ProjectsPage() {
           </Box>
         </Box>
       </Modal>
-    </Box>
+    </div>
   );
 }
