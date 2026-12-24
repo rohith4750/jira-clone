@@ -58,8 +58,7 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
       borderRadius: 8,
     },
     typography: {
-      fontFamily:
-        '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      fontFamily: "var(--font-sans)",
       h1: { fontWeight: 700, letterSpacing: "-0.01em" },
       h2: { fontWeight: 700, letterSpacing: "-0.005em" },
       h3: { fontWeight: 700, letterSpacing: "-0.005em" },
