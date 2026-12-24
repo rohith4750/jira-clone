@@ -25,6 +25,7 @@ interface CreateUserInput {
   role: UserRole;
   title: string;
   department: string;
+  projectIds: string[];
 }
 
 /** Puts the unread count the server just returned on the sidebar badge. */
@@ -45,11 +46,11 @@ export const workspaceApi = baseApi.injectEndpoints({
     createUser: build.mutation<SafeUser, CreateUserInput>({
       query: (body) => ({ url: "/users", method: "POST", body }),
       transformResponse: (r: { user: SafeUser }) => r.user,
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Project"],
     }),
     updateUser: build.mutation<unknown, { id: string } & Partial<Omit<CreateUserInput, "password">> & { isActive?: boolean }>({
       query: ({ id, ...body }) => ({ url: `/users/${id}`, method: "PATCH", body }),
-      invalidatesTags: ["User", "Me"],
+      invalidatesTags: ["User", "Me", "Project"],
     }),
     deleteUser: build.mutation<unknown, string>({
       query: (id) => ({ url: `/users/${id}`, method: "DELETE" }),

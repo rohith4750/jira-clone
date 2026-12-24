@@ -37,19 +37,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Automatically add new user as member of existing projects
-    const projects = await prisma.project.findMany({ select: { id: true } });
-    if (projects.length > 0) {
-      await prisma.projectMember.createMany({
-        data: projects.map((p) => ({
-          projectId: p.id,
-          userId: user.id,
-          role: user.role,
-        })),
-        skipDuplicates: true,
-      });
-    }
-
+    // They see no project until an admin or project manager gives them access
     await setSessionCookie({
       userId: user.id,
       email: user.email,

@@ -2,13 +2,16 @@
 
 import React from "react";
 import { MenuItem, TextField } from "@mui/material";
-import { useSetProjectRoleMutation } from "@/frontend/api/services/projects-api";
+import { useRemoveProjectAccessMutation, useSetProjectRoleMutation } from "@/frontend/api/services/projects-api";
 import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
 import { Avatar } from "@/frontend/components/ui/Badges";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { PROJECT_ROLES } from "@/shared/roles";
 import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
 import type { ProjectDetailDTO } from "@/shared/types/api";
+
+/** The choice that takes access away */
+const NO_ACCESS = "NONE";
 
 const label = (role: string) => role.charAt(0) + role.slice(1).toLowerCase();
 
@@ -18,11 +21,18 @@ export function ProjectMembersSettings({ project, canManage }: { project: Projec
   const { run, isBusy } = useBusy();
   const { data: users = [] } = useGetUsersQuery();
   const [setProjectRole] = useSetProjectRoleMutation();
+  const [removeAccess] = useRemoveProjectAccessMutation();
   const overrides = new Map(project.members.map((m) => [m.userId, m.roleOverride]));
 
-  async function changeRole(userId: string, name: string, role: string | null) {
+  async function changeAccess(userId: string, name: string, choice: string) {
+    if (choice === NO_ACCESS) {
+      const { error } = await removeAccess({ projectKey: project.key, userId });
+      if (!error) toast(`${name} can no longer open ${project.key}`);
+      return;
+    }
+    const role = choice || null;
     const { error } = await setProjectRole({ projectKey: project.key, userId, role });
-    if (!error) toast(role ? `${name} is now a ${label(role)} in ${project.key}` : `${name} now uses their workspace role`);
+    if (!error) toast(role ? `${name} is now a ${label(role)} in ${project.key}` : `${name} can open ${project.key} with their workspace role`);
   }
 
   return (
@@ -30,7 +40,7 @@ export function ProjectMembersSettings({ project, canManage }: { project: Projec
       <div>
         <h2 className="text-base font-bold text-ink">Project Access</h2>
         <p className="text-xs text-ink-muted">
-          Give someone a different role in this project. Viewers can read, Members can edit tickets, and Managers can also change
+          Only the people you give access can see this project. Viewers can read, Members can edit tickets, and Managers can also change
           sprints, releases and settings. Workspace admins have full access everywhere.
         </p>
       </div>
@@ -50,10 +60,13 @@ export function ProjectMembersSettings({ project, canManage }: { project: Projec
                 size="small"
                 sx={{ minWidth: 210 }}
                 disabled={!canManage || u.role === "ADMIN" || u.id === me?.id || isBusy(u.id)}
-                value={u.role === "ADMIN" ? "" : overrides.get(u.id) ?? ""}
-                onChange={(e) => run(u.id, () => changeRole(u.id, u.name, e.target.value || null))}
-                slotProps={{ select: { displayEmpty: true, inputProps: { "aria-label": `Role of ${u.name}` } } }}
+                value={u.role === "ADMIN" ? "" : overrides.has(u.id) ? overrides.get(u.id) ?? "" : NO_ACCESS}
+                onChange={(e) => run(u.id, () => changeAccess(u.id, u.name, e.target.value))}
+                slotProps={{ select: { displayEmpty: true, inputProps: { "aria-label": `Access of ${u.name}` } } }}
               >
+                <MenuItem value={NO_ACCESS} disabled={u.id === project.leadId}>
+                  {u.id === project.leadId ? "No access (leads this project)" : "No access"}
+                </MenuItem>
                 <MenuItem value="">Workspace role ({label(u.role)})</MenuItem>
                 {PROJECT_ROLES.map((role) => (
                   <MenuItem key={role} value={role}>

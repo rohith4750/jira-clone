@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
-import { getProjectRoles } from "@/backend/project-access";
+import { getProjectRoles, visibleProjects } from "@/backend/project-access";
 import { createProjectSchema } from "@/backend/validations";
 import { DEFAULT_WORKFLOW_PRESETS } from "@/shared/constants";
 import { computeBlockedInfo } from "@/backend/ticket-events";
@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
 
   if (compact) {
     const projects = await prisma.project.findMany({
+      where: visibleProjects(auth.session),
       include: {
         lead: { select: SAFE_USER_SELECT },
         statuses: { orderBy: { order: "asc" } },
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
   }
 
   const projects = await prisma.project.findMany({
+    where: visibleProjects(auth.session),
     include: {
       lead: { select: SAFE_USER_SELECT },
       statuses: { orderBy: { order: "asc" } },
@@ -131,7 +133,9 @@ export async function POST(req: NextRequest) {
   }
 
   const preset = DEFAULT_WORKFLOW_PRESETS[parsed.data.preset];
-  const allUsers = await prisma.user.findMany({ where: { isActive: true }, select: { id: true, role: true } });
+  const leadId = parsed.data.leadId || auth.session.userId;
+  // Only these people can open it at first. Others are given access in its settings.
+  const memberIds = Array.from(new Set([auth.session.userId, leadId]));
 
   const project = await prisma.project.create({
     data: {
@@ -139,7 +143,7 @@ export async function POST(req: NextRequest) {
       key: parsed.data.key,
       description: parsed.data.description,
       color: parsed.data.color,
-      leadId: parsed.data.leadId || auth.session.userId,
+      leadId,
       statuses: {
         create: preset.statuses.map((s) => ({
           name: s.name,
@@ -152,7 +156,7 @@ export async function POST(req: NextRequest) {
         })),
       },
       members: {
-        create: allUsers.map((u) => ({ userId: u.id, role: u.role })),
+        create: memberIds.map((userId) => ({ userId })),
       },
       labels: {
         create: [

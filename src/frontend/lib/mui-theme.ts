@@ -198,6 +198,20 @@ export function createPycubeMuiTheme(mode: "light" | "dark"): Theme {
           },
         },
       },
+      // As high as the other fields, until the chosen items need another row
+      MuiAutocomplete: {
+        styleOverrides: {
+          root: {
+            "& .MuiOutlinedInput-root.MuiInputBase-sizeSmall": {
+              height: "auto",
+              paddingTop: 4,
+              paddingBottom: 4,
+              "& .MuiAutocomplete-input": { height: 28 },
+            },
+          },
+          listbox: { fontSize: "0.82rem" },
+        },
+      },
       MuiInputLabel: {
         defaultProps: {
           shrink: true,

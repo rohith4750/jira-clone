@@ -71,7 +71,7 @@ async function moveToDone(ticket: MovableTicket, pr: LinkedPull, session: Sessio
       assigneeId: ticket.assigneeId,
       comment: `Merged in pull request #${pr.number}`,
       // GitHub doesn't say which of our users merged it, so it gets no more than a member may do
-      role: session ? await getProjectRole(session, ticket.projectId) : "MEMBER",
+      role: session ? (await getProjectRole(session, ticket.projectId)) ?? "VIEWER" : "MEMBER",
     },
   ]);
   if (blocked) return stay(blocked.error);

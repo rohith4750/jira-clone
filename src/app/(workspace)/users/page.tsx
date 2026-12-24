@@ -20,6 +20,7 @@ import {
 } from "@mui/material";
 import { Check, Minus, Pencil, Plus, Shield, Trash2, Users } from "lucide-react";
 import { useGetUsersQuery, useUpdateUserMutation } from "@/frontend/api/services/workspace-api";
+import { useGetProjectsQuery } from "@/frontend/api/services/projects-api";
 import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
 import { Avatar, RoleBadge } from "@/frontend/components/ui/Badges";
 import { DeleteUserDialog } from "@/frontend/components/users/DeleteUserDialog";
@@ -31,12 +32,19 @@ export default function UsersPage() {
   const { user: me } = useCurrentUser();
   const { toast } = useAppActions();
   const { data: users = [], isLoading: loading } = useGetUsersQuery();
+  const { data: projects = [] } = useGetProjectsQuery({ compact: true });
   const [updateUser] = useUpdateUserMutation();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<SafeUser | null>(null);
   const [deleting, setDeleting] = useState<SafeUser | null>(null);
 
   const isAdmin = me?.role === "ADMIN";
+
+  function projectAccess(u: SafeUser) {
+    if (u.role === "ADMIN") return "All projects";
+    const keys = projects.filter((p) => u.projectIds?.includes(p.id)).map((p) => p.key);
+    return keys.length > 0 ? keys.join(", ") : "None";
+  }
 
   async function toggleActive(u: SafeUser) {
     const { error } = await updateUser({ id: u.id, isActive: !u.isActive });
@@ -49,7 +57,7 @@ export default function UsersPage() {
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>Users &amp; Roles</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            Manage team members, workspace access levels, and RBAC permissions.
+            Manage team members, their roles, and which projects they can open.
           </Typography>
         </Box>
         {isAdmin && (
@@ -84,6 +92,7 @@ export default function UsersPage() {
                   <TableCell>Member</TableCell>
                   <TableCell>Department / Title</TableCell>
                   <TableCell>Role</TableCell>
+                  {isAdmin && <TableCell>Project access</TableCell>}
                   <TableCell>Assigned</TableCell>
                   <TableCell>Status</TableCell>
                   {isAdmin && <TableCell align="right">Active</TableCell>}
@@ -116,6 +125,9 @@ export default function UsersPage() {
                     <TableCell>
                       <RoleBadge role={u.role} />
                     </TableCell>
+                    {isAdmin && (
+                      <TableCell sx={{ maxWidth: 220, fontSize: "0.78rem" }}>{projectAccess(u)}</TableCell>
+                    )}
                     <TableCell sx={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
                       {u._count?.assignedTickets ?? 0} tickets
                     </TableCell>

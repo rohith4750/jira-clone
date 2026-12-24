@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
-import { denyUnlessProjectRole, getProjectRoles } from "@/backend/project-access";
+import { canAllOpenProjects, denyUnlessProjectRole, getProjectRoles, NO_ACCESS_ASSIGNEE } from "@/backend/project-access";
 import {
   captureSprintSnapshot,
   createNotification,
@@ -64,6 +64,9 @@ export async function POST(req: NextRequest) {
     if (!assignee?.isActive) {
       return NextResponse.json({ error: "This person can't be assigned. Their account isn't active." }, { status: 400 });
     }
+    if (!(await canAllOpenProjects([newAssigneeId], projectIds))) {
+      return NextResponse.json({ error: NO_ACCESS_ASSIGNEE }, { status: 400 });
+    }
   }
 
   if (statusId) {
@@ -74,7 +77,7 @@ export async function POST(req: NextRequest) {
         ticket,
         toStatusId: statusId,
         assigneeId: assigneeId !== undefined ? assigneeId : ticket.assigneeId ?? addAssigneeId ?? null,
-        role: roles.get(ticket.projectId) ?? auth.session.role,
+        role: roles.get(ticket.projectId) ?? "VIEWER",
       }))
     );
     if (blocked) {

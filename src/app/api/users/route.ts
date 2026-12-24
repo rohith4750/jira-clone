@@ -11,6 +11,8 @@ export async function GET() {
   const users = await prisma.user.findMany({
     select: {
       ...SAFE_USER_SELECT,
+      // Only admins manage who can open what
+      ...(auth.session.role === "ADMIN" ? { projectMembers: { select: { projectId: true } } } : {}),
       _count: {
         select: {
           assignedTickets: true,
@@ -21,7 +23,12 @@ export async function GET() {
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
 
-  return NextResponse.json({ users });
+  return NextResponse.json({
+    users: users.map(({ projectMembers, ...user }) => ({
+      ...user,
+      ...(projectMembers ? { projectIds: projectMembers.map((m) => m.projectId) } : {}),
+    })),
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -40,6 +47,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "User with this email already exists" }, { status: 409 });
   }
 
+  const projectIds = Array.from(new Set(parsed.data.projectIds));
+  if ((await prisma.project.count({ where: { id: { in: projectIds } } })) !== projectIds.length) {
+    return NextResponse.json({ error: "One of these projects no longer exists" }, { status: 400 });
+  }
+
   const count = await prisma.user.count();
   const passwordHash = await hashPassword(parsed.data.password);
 
@@ -52,18 +64,10 @@ export async function POST(req: NextRequest) {
       title: parsed.data.title,
       department: parsed.data.department,
       avatarColor: parsed.data.avatarColor || AVATAR_COLORS[count % AVATAR_COLORS.length],
+      projectMembers: { create: projectIds.map((projectId) => ({ projectId })) },
     },
     select: SAFE_USER_SELECT,
   });
-
-  // Add to existing projects
-  const projects = await prisma.project.findMany({ select: { id: true } });
-  if (projects.length > 0) {
-    await prisma.projectMember.createMany({
-      data: projects.map((p) => ({ projectId: p.id, userId: user.id, role: user.role })),
-      skipDuplicates: true,
-    });
-  }
 
   return NextResponse.json({ user }, { status: 201 });
 }

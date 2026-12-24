@@ -3,7 +3,7 @@ import { z } from "zod";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { getRepoMeta, github, GithubError, githubErrorResponse, githubOwner, githubToken, hasCodeAccess, NO_CODE_ACCESS } from "@/backend/github";
-import { denyUnlessProjectRole, getProjectRoles } from "@/backend/project-access";
+import { denyUnlessProjectRole, getProjectRoles, visibleProjects } from "@/backend/project-access";
 import { parseRepoName } from "@/shared/repos";
 import { roleAtLeast } from "@/shared/roles";
 import type { RepoListDTO, RepoListItem } from "@/shared/types/repo";
@@ -25,6 +25,7 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const projects = await prisma.project.findMany({
+    where: visibleProjects(auth.session),
     select: { id: true, key: true, name: true, color: true, githubRepo: true },
     orderBy: { createdAt: "asc" },
   });

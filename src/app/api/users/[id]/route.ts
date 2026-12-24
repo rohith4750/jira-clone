@@ -37,10 +37,28 @@ export async function PATCH(
     }
   }
 
-  const user = await prisma.user.update({
-    where: { id },
-    data: parsed.data,
-    select: SAFE_USER_SELECT,
+  const { projectIds, ...fields } = parsed.data;
+  if (projectIds) {
+    const wanted = Array.from(new Set(projectIds));
+    if ((await prisma.project.count({ where: { id: { in: wanted } } })) !== wanted.length) {
+      return NextResponse.json({ error: "One of these projects no longer exists" }, { status: 400 });
+    }
+    const led = await prisma.project.findFirst({ where: { leadId: id, id: { notIn: wanted } }, select: { name: true } });
+    if (led) {
+      return NextResponse.json({ error: `${existing.name} leads ${led.name}, so they keep access to it` }, { status: 400 });
+    }
+  }
+
+  const user = await prisma.$transaction(async (tx) => {
+    if (projectIds) {
+      // Rows that stay keep the role they were given in that project
+      await tx.projectMember.deleteMany({ where: { userId: id, projectId: { notIn: projectIds } } });
+      await tx.projectMember.createMany({
+        data: projectIds.map((projectId) => ({ projectId, userId: id })),
+        skipDuplicates: true,
+      });
+    }
+    return tx.user.update({ where: { id }, data: fields, select: SAFE_USER_SELECT });
   });
 
   return NextResponse.json({ user });

@@ -19,7 +19,7 @@ import { CustomFieldInput } from "@/frontend/components/tickets/CustomFieldInput
 import { skipToken } from "@reduxjs/toolkit/query";
 import { useGetProjectQuery, useGetReleasesQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
 import { useCreateTicketMutation, useGetTicketsQuery } from "@/frontend/api/services/tickets-api";
-import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { useProjectPeople } from "@/frontend/hooks/useProjectPeople";
 import { useAppActions, useAppSelector } from "@/frontend/store/hooks";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { STORY_POINT_OPTIONS } from "@/shared/constants";
@@ -59,10 +59,10 @@ export function CreateTicketModal({ projects: allProjects }: { projects: Project
   const selectedProject = projects.find((p) => p.id === projectId) || projects[0];
   const projectKey = selectedProject?.key ?? skipToken;
 
-  const { data: users = [], isLoading: usersLoading } = useGetUsersQuery();
   const { currentData: project, isFetching: projectFetching } = useGetProjectQuery(
     createModalOpen ? projectKey : skipToken
   );
+  const { people: users, isLoading: usersLoading } = useProjectPeople(project);
   const { currentData: sprints = [] } = useGetSprintsQuery(projectKey);
   const { currentData: releases = [] } = useGetReleasesQuery(projectKey);
   const { currentData: epics = [] } = useGetTicketsQuery(
@@ -134,6 +134,7 @@ export function CreateTicketModal({ projects: allProjects }: { projects: Project
             value={selectedProject?.id || ""}
             onChange={(e) => {
               setProjectId(e.target.value);
+              setAssigneeIds([]);
               setStatusId("");
               setSprintId("");
               setEpicId("");

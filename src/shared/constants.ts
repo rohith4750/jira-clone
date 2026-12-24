@@ -155,7 +155,8 @@ export const PROJECT_COLORS = [
 ];
 
 export const PERMISSION_MATRIX = [
-  { capability: "View projects, boards, backlog & reports", ADMIN: true, MANAGER: true, MEMBER: true, VIEWER: true },
+  { capability: "Open every project without being given access", ADMIN: true, MANAGER: false, MEMBER: false, VIEWER: false },
+  { capability: "View boards, backlog & reports of their projects", ADMIN: true, MANAGER: true, MEMBER: true, VIEWER: true },
   { capability: "Create & edit tickets, subtasks, links", ADMIN: true, MANAGER: true, MEMBER: true, VIEWER: false },
   { capability: "Move tickets on board & comment with @mentions", ADMIN: true, MANAGER: true, MEMBER: true, VIEWER: false },
   { capability: "Upload & delete ticket attachments", ADMIN: true, MANAGER: true, MEMBER: true, VIEWER: false },
@@ -163,6 +164,7 @@ export const PERMISSION_MATRIX = [
   { capability: "Create & ship releases / versions", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Create projects & edit custom workflows", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Configure automation rules, forms & GitHub", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
+  { capability: "Give people access to their projects", ADMIN: true, MANAGER: true, MEMBER: false, VIEWER: false },
   { capability: "Manage users, roles & account status", ADMIN: true, MANAGER: false, MEMBER: false, VIEWER: false },
   { capability: "Delete projects permanently", ADMIN: true, MANAGER: false, MEMBER: false, VIEWER: false },
 ];

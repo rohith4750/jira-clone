@@ -7,9 +7,10 @@ import { AlertOctagon, Loader2, RotateCcw, Search } from "lucide-react";
 import { BulkSelect } from "@/frontend/components/tickets/BulkSelect";
 import { SavedSearches } from "@/frontend/components/search/SavedSearches";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { useGetProjectsQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
+import { useGetProjectQuery, useGetProjectsQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
 import { useBulkUpdateTicketsMutation, useGetTicketsQuery } from "@/frontend/api/services/tickets-api";
 import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { useProjectPeople } from "@/frontend/hooks/useProjectPeople";
 import { useDebouncedValue } from "@/frontend/hooks/useDebouncedValue";
 import { useAppActions } from "@/frontend/store/hooks";
 import {
@@ -92,7 +93,9 @@ function SearchContent() {
   const bulkProject = selected.every((t) => t.projectId === selected[0]?.projectId)
     ? projects.find((p) => p.id === selected[0]?.projectId)
     : undefined;
-  const assignable = users.filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.name }));
+  const { currentData: bulkDetail } = useGetProjectQuery(bulkProject?.key ?? skipToken);
+  const { people: bulkPeople } = useProjectPeople(bulkDetail);
+  const assignable = (bulkDetail ? bulkPeople : users).filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.name }));
   const { currentData: bulkSprints = [] } = useGetSprintsQuery(bulkProject?.key ?? skipToken);
 
   function resetFilters() {

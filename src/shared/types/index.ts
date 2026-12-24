@@ -10,6 +10,8 @@ export interface SafeUser {
   avatarColor: string;
   isActive: boolean;
   createdAt?: string;
+  /** The projects they were given access to. Only admins receive this. */
+  projectIds?: string[];
   _count?: {
     assignedTickets?: number;
     reportedTickets?: number;

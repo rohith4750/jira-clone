@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
-import { denyUnlessProjectRole } from "@/backend/project-access";
+import { denyUnlessProjectAccess, denyUnlessProjectRole } from "@/backend/project-access";
 import { createSprintSchema } from "@/backend/validations";
 
 export async function GET(
@@ -16,6 +16,9 @@ export async function GET(
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
   });
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, project.id);
+  if (denied) return denied;
 
   const sprints = await prisma.sprint.findMany({
     where: { projectId: project.id },

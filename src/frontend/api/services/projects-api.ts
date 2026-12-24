@@ -95,10 +95,14 @@ export const projectsApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Project"],
     }),
-    /** `role` null goes back to the workspace role. */
+    /** Gives access. `role` null means their workspace role. */
     setProjectRole: build.mutation<unknown, { projectKey: string; userId: string; role: string | null }>({
       query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}/members`, method: "PATCH", body }),
-      invalidatesTags: ["Project"],
+      invalidatesTags: ["Project", "User"],
+    }),
+    removeProjectAccess: build.mutation<unknown, { projectKey: string; userId: string }>({
+      query: ({ projectKey, userId }) => ({ url: `/projects/${projectKey}/members`, method: "DELETE", params: { userId } }),
+      invalidatesTags: ["Project", "User"],
     }),
     addAutomation: build.mutation<unknown, ProjectBody>({
       query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}/automations`, method: "POST", body }),
@@ -188,6 +192,7 @@ export const {
   useUpdateCustomFieldMutation,
   useDeleteCustomFieldMutation,
   useSetProjectRoleMutation,
+  useRemoveProjectAccessMutation,
   useAddAutomationMutation,
   useToggleAutomationMutation,
   useDeleteAutomationMutation,

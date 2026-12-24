@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
+import { denyUnlessProjectAccess } from "@/backend/project-access";
 
 export async function GET(
   _req: NextRequest,
@@ -12,9 +13,12 @@ export async function GET(
   const { key } = await context.params;
   const ticket = await prisma.ticket.findFirst({
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
-    select: { id: true },
+    select: { id: true, projectId: true },
   });
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, ticket.projectId);
+  if (denied) return denied;
 
   const watchers = await prisma.$queryRawUnsafe<
     Array<{ userId: string; name: string; avatarColor: string }>
@@ -43,9 +47,12 @@ export async function POST(
   const { key } = await context.params;
   const ticket = await prisma.ticket.findFirst({
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
-    select: { id: true },
+    select: { id: true, projectId: true },
   });
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, ticket.projectId);
+  if (denied) return denied;
 
   const existing = await prisma.$queryRawUnsafe<Array<{ userId: string }>>(
     `SELECT "userId" FROM "TicketWatcher" WHERE "ticketId" = $1 AND "userId" = $2`,

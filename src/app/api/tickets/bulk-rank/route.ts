@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest) {
       statusUpdates.flatMap((u) => {
         const ticket = tickets.find((t) => t.id === u.id);
         if (!ticket) return [];
-        const role = roles.get(ticket.projectId) ?? auth.session.role;
+        const role = roles.get(ticket.projectId) ?? "VIEWER";
         return [{ ticket, toStatusId: String(u.statusId), assigneeId: ticket.assigneeId, role }];
       })
     );

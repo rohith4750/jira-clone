@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
-import { denyUnlessProjectRole } from "@/backend/project-access";
+import { denyUnlessProjectAccess, denyUnlessProjectRole } from "@/backend/project-access";
 import { logActivity } from "@/backend/ticket-events";
 import { formatDuration } from "@/shared/sla";
 
@@ -15,9 +15,12 @@ export async function GET(
   const { key } = await context.params;
   const ticket = await prisma.ticket.findFirst({
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
-    select: { id: true },
+    select: { id: true, projectId: true },
   });
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, ticket.projectId);
+  if (denied) return denied;
 
   const rows = await prisma.$queryRawUnsafe<
     Array<{

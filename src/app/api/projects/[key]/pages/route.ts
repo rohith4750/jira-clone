@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { EMPTY_PAGE } from "@/backend/page-content";
-import { denyUnlessProjectRole } from "@/backend/project-access";
+import { denyUnlessProjectAccess, denyUnlessProjectRole } from "@/backend/project-access";
 import { createPageSchema } from "@/backend/validations";
 
 const LIST_SELECT = { id: true, parentId: true, title: true };
@@ -17,6 +17,9 @@ export async function GET(req: NextRequest, context: { params: Promise<{ key: st
 
   const project = await findProject((await context.params).key);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, project.id);
+  if (denied) return denied;
 
   // % and _ would otherwise match anything
   const q = req.nextUrl.searchParams.get("q")?.trim().replace(/[\\%_]/g, "\\$&");

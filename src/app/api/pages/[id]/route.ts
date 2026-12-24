@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { readPageContent } from "@/backend/page-content";
-import { denyUnlessProjectRole } from "@/backend/project-access";
+import { denyUnlessProjectAccess, denyUnlessProjectRole } from "@/backend/project-access";
 import { movePageSchema, updatePageSchema } from "@/backend/validations";
 
 type Context = { params: Promise<{ id: string }> };
@@ -18,6 +18,7 @@ export async function GET(_req: NextRequest, context: Context) {
     where: { id: (await context.params).id },
     select: {
       id: true,
+      projectId: true,
       parentId: true,
       title: true,
       content: true,
@@ -29,6 +30,10 @@ export async function GET(_req: NextRequest, context: Context) {
     },
   });
   if (!page) return NextResponse.json(NOT_FOUND, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, page.projectId);
+  if (denied) return denied;
+
   return NextResponse.json({ page });
 }
 

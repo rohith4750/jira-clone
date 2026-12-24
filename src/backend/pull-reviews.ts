@@ -27,8 +27,10 @@ export async function getPossibleReviewers(projectId: string): Promise<RepoPerso
   });
   return users
     .filter((u) => {
-      const given = u.projectMembers[0]?.roleOverride;
-      return u.role === "ADMIN" || (given ? roleAtLeast(given, "MEMBER") : u.role === "MANAGER");
+      if (u.role === "ADMIN") return true;
+      const member = u.projectMembers[0];
+      if (!member) return false;
+      return member.roleOverride ? roleAtLeast(member.roleOverride, "MEMBER") : u.role === "MANAGER";
     })
     .map(({ id, name, avatarColor }) => ({ id, name, avatarColor }));
 }

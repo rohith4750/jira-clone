@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
+import { denyUnlessProjectAccess } from "@/backend/project-access";
 
 const ALLOWED_EMOJIS = new Set(["👍", "✅", "👀", "🚀", "❤️"]);
 
@@ -14,9 +15,12 @@ export async function GET(
   const { key } = await context.params;
   const ticket = await prisma.ticket.findFirst({
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
-    select: { id: true },
+    select: { id: true, projectId: true },
   });
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, ticket.projectId);
+  if (denied) return denied;
 
   const rows = await prisma.$queryRawUnsafe<
     Array<{ commentId: string; emoji: string; userId: string }>
@@ -42,6 +46,15 @@ export async function POST(req: NextRequest) {
   if (!commentId || !ALLOWED_EMOJIS.has(emoji)) {
     return NextResponse.json({ error: "Invalid reaction" }, { status: 400 });
   }
+
+  const comment = await prisma.comment.findUnique({
+    where: { id: commentId },
+    select: { ticket: { select: { projectId: true } } },
+  });
+  if (!comment) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, comment.ticket.projectId);
+  if (denied) return denied;
 
   const existing = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT "id" FROM "CommentReaction" WHERE "commentId" = $1 AND "userId" = $2 AND "emoji" = $3`,

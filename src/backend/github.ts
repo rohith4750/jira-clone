@@ -118,8 +118,8 @@ export async function getRepoMeta(repo: string): Promise<RepoMeta> {
 }
 
 /**
- * Whether someone gave this user access to the project's code. Anyone can register
- * and is then a member everywhere, so that alone must never open private code.
+ * Whether someone gave this user access to the project's code. Everyone who joined before
+ * projects had their own access list is on it, so that alone must never open private code.
  */
 export async function hasCodeAccess(session: SessionPayload, projectId: string, role: UserRole): Promise<boolean> {
   if (roleAtLeast(role, "MANAGER")) return true;
@@ -161,6 +161,7 @@ export async function withRepo(
     if (!repo) throw new GithubError("This project has no repository yet.", 404);
 
     const role = await getProjectRole(auth.session, project.id);
+    if (!role) throw new GithubError("Project not found", 404);
     const [meta, access] = await Promise.all([getRepoMeta(repo), hasCodeAccess(auth.session, project.id, role)]);
     if (meta.private && !access) throw new GithubError(NO_CODE_ACCESS, 403);
 

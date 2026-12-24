@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
-import { denyUnlessProjectRole } from "@/backend/project-access";
+import { denyUnlessProjectRole, getProjectRole } from "@/backend/project-access";
 import { createLinkSchema } from "@/backend/validations";
 import { logActivity, notifyFollowers } from "@/backend/ticket-events";
 
@@ -36,7 +36,7 @@ export async function POST(
       ],
     },
   });
-  if (!target) {
+  if (!target || !(await getProjectRole(auth.session, target.projectId))) {
     return NextResponse.json(
       { error: `Ticket "${parsed.data.targetTicketKey}" not found` },
       { status: 404 }

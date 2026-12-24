@@ -22,6 +22,8 @@ export const createUserSchema = z.object({
   title: z.string().max(80).default("Team Member"),
   department: z.string().max(80).default("Engineering"),
   avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  /** The projects they can open */
+  projectIds: z.array(z.string()).max(1000).optional().default([]),
 });
 
 export const updateUserSchema = z.object({
@@ -32,6 +34,8 @@ export const updateUserSchema = z.object({
   department: z.string().max(80).optional(),
   avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   isActive: z.boolean().optional(),
+  /** Replaces the list of projects they can open */
+  projectIds: z.array(z.string()).max(1000).optional(),
 });
 
 export const createProjectSchema = z.object({

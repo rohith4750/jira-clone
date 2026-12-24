@@ -1,5 +1,6 @@
 import { NotificationType, TicketPriority } from "@prisma/client";
 import prisma from "@/backend/prisma";
+import { canAllOpenProjects } from "@/backend/project-access";
 import { isEmailConfigured } from "@/backend/mailer";
 
 export async function logActivity(params: {
@@ -47,6 +48,12 @@ export async function createNotification(params: {
     select: { email: true, isActive: true },
   });
   if (!recipient?.isActive) return null;
+
+  // Watchers and people mentioned by name may not have access to the project
+  if (params.ticketId) {
+    const ticket = await prisma.ticket.findUnique({ where: { id: params.ticketId }, select: { projectId: true } });
+    if (ticket && !(await canAllOpenProjects([params.userId], [ticket.projectId]))) return null;
+  }
 
   const notif = await prisma.notification.create({
     data: {
@@ -216,6 +223,7 @@ export async function runAutomations(params: {
           break;
 
         case "ASSIGN_USER":
+          if (!(await canAllOpenProjects([rule.actionValue], [params.projectId]))) continue;
           await prisma.ticket.update({
             where: { id: params.ticketId },
             data: {

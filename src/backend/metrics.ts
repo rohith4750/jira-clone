@@ -1,4 +1,5 @@
 import { differenceInCalendarDays, subDays } from "date-fns";
+import type { Prisma } from "@prisma/client";
 import prisma from "@/backend/prisma";
 import type { MetricBar, RecentMetrics } from "@/shared/types/api";
 
@@ -28,12 +29,12 @@ function completedBetween(tickets: MetricTicket[], from: Date, to: Date) {
   return { completed: days.length, medianDays: median(days) };
 }
 
-/** Work finished in the last 30 days and the 30 before. Time logged on subtasks counts too. */
-export async function getRecentMetrics(tickets: MetricTicket[], projectId?: string): Promise<{ recent: RecentMetrics; loggedByPerson: MetricBar[] }> {
+/** Work finished in the last 30 days and the 30 before, in the projects that `project` matches. Time logged on subtasks counts too. */
+export async function getRecentMetrics(tickets: MetricTicket[], project: Prisma.ProjectWhereInput): Promise<{ recent: RecentMetrics; loggedByPerson: MetricBar[] }> {
   const now = new Date();
   const start = subDays(now, PERIOD_DAYS);
   const previousStart = subDays(now, PERIOD_DAYS * 2);
-  const where = projectId ? { ticket: { projectId } } : {};
+  const where = { ticket: { project } };
   const [logged, previous] = await Promise.all([
     prisma.workLog.groupBy({ by: ["userId"], where: { ...where, loggedAt: { gte: start } }, _sum: { minutes: true } }),
     prisma.workLog.aggregate({ where: { ...where, loggedAt: { gte: previousStart, lt: start } }, _sum: { minutes: true } }),

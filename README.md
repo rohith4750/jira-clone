@@ -8,7 +8,7 @@ Modern, self-hosted issue tracking, agile sprints, custom workflows, analytics, 
 
 | Area | What's Built |
 |---|---|
-| **Auth & Roles** | Secure JWT HttpOnly cookie sessions (`jose`), bcrypt password hashing, server-side RBAC (`ADMIN`, `MANAGER`, `MEMBER`, `VIEWER`), open self-registration (new accounts join every project as `MEMBER`; the first account becomes `ADMIN`), admin user management, per-project roles (someone can be a Manager in one project and a Viewer in another), and password reset by email |
+| **Auth & Roles** | Secure JWT HttpOnly cookie sessions (`jose`), bcrypt password hashing, server-side RBAC (`ADMIN`, `MANAGER`, `MEMBER`, `VIEWER`), open self-registration (new accounts are `MEMBER`s with no projects until someone gives them access; the first account becomes `ADMIN`), admin user management, per-project roles (someone can be a Manager in one project and a Viewer in another), and password reset by email |
 | **Projects & Custom Workflows** | Multi-project workspace with configurable columns per project (`To Do → In Progress → In Review → Testing → Done` by default; `PYW` showcases a 6-stage custom workflow), WIP limits, colors, and transition guardrails |
 | **Custom Fields** | Text, number, date, dropdown, and checkbox fields added per project, shown on its tickets, tracked in history, and found by search |
 | **Drag-and-Drop Board** | Smooth `@dnd-kit` Kanban board with optimistic updates, workflow rule validation, red **Blocked** badges, subtask progress bars, avatar filters, quick filters (My Issues, Blocked, Bugs), and inline quick-create |
@@ -74,7 +74,7 @@ Password reset needs email. Without SMTP, the "Forgot password?" page says that 
 
 ## Project Roles
 
-A user's workspace role applies in every project until a project overrides it in **Settings → Access**.
+People see only the projects they were given access to, on the **Users & Roles** page (admins) or in the project's **Settings → Access** (its managers). Admins see every project. A user's workspace role applies in each of their projects until the project overrides it there.
 
 | Role | Can do |
 |---|---|
@@ -83,7 +83,7 @@ A user's workspace role applies in every project until a project overrides it in
 | Manager | Also manage sprints, releases, forms, custom fields, access, and settings, and delete tickets |
 | Admin | Everything, in every project. Workspace-wide only |
 
-Creating projects still depends on the workspace role (Manager or Admin). Every role can read every project.
+Creating projects still depends on the workspace role (Manager or Admin). Every role can read the projects it was given access to.
 
 ---
 

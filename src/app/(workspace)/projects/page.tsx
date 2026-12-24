@@ -138,7 +138,7 @@ export default function ProjectsPage() {
             <EmptyState icon={Search} title={`No projects match “${search.trim()}”`} action={<button type="button" className="btn-secondary" onClick={() => setSearch("")}>Clear search</button>} />
           ) : (
             <EmptyState icon={FolderKanban} title="No projects yet">
-              {canCreate ? "Create one to start planning work." : "Ask a manager to create one."}
+              {canCreate ? "Create one to start planning work, or ask to be added to an existing one." : "Ask an admin or project manager to give you access to a project."}
             </EmptyState>
           )}
         </section>

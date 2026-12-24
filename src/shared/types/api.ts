@@ -61,10 +61,11 @@ export interface ProjectDetailDTO {
   name: string;
   description: string;
   color: string;
+  leadId: string;
   githubRepo: string | null;
   /** The signed-in user's role in this project */
   myRole: UserRole;
-  /** `roleOverride` is null when the workspace role applies */
+  /** Who was given access, besides workspace admins. `roleOverride` is null when the workspace role applies */
   members: Array<{ userId: string; roleOverride: UserRole | null }>;
   customFields: CustomFieldDTO[];
   githubWebhookSecretSet: boolean;

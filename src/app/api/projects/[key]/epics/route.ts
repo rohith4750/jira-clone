@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { denyUnlessProjectAccess } from "@/backend/project-access";
 
 export async function GET(
   _req: NextRequest,
@@ -14,6 +15,9 @@ export async function GET(
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
   });
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, project.id);
+  if (denied) return denied;
 
   const epics = await prisma.ticket.findMany({
     where: { projectId: project.id, type: "EPIC" },

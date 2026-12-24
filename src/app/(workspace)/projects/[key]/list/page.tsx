@@ -7,7 +7,7 @@ import { format } from "date-fns";
 import { ArrowDown, ArrowUp, Columns3, Loader2, Plus, RotateCw, Search, UserRound } from "lucide-react";
 import { useGetProjectQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
 import { projectListFilters, useBulkUpdateTicketsMutation, useGetTicketsQuery, useUpdateTicketMutation } from "@/frontend/api/services/tickets-api";
-import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { useProjectPeople } from "@/frontend/hooks/useProjectPeople";
 import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
 import { BulkSelect } from "@/frontend/components/tickets/BulkSelect";
 import { StatusMenu } from "@/frontend/components/tickets/StatusMenu";
@@ -93,7 +93,7 @@ export default function ListPage() {
   const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey);
   const { currentData: tickets = NO_TICKETS, isLoading, isFetching, refetch } = useGetTicketsQuery(projectListFilters(projectKey), live);
   const { currentData: sprints = [] } = useGetSprintsQuery(projectKey);
-  const { data: users = [] } = useGetUsersQuery();
+  const { people: users } = useProjectPeople(project);
   const [updateTicket] = useUpdateTicketMutation();
   const [bulkUpdate, { isLoading: bulkApplying }] = useBulkUpdateTicketsMutation();
   const { getMovePatch, moveCommentDialog } = useMoveComment(project);

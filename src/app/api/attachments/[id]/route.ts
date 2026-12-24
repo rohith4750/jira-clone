@@ -3,7 +3,7 @@ import path from "path";
 import fs from "fs/promises";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
-import { denyUnlessProjectRole } from "@/backend/project-access";
+import { denyUnlessProjectAccess, denyUnlessProjectRole } from "@/backend/project-access";
 
 // Shown in the browser. Everything else downloads: an SVG, for one, can carry scripts that would run as the viewer.
 const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -16,8 +16,11 @@ export async function GET(
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
-  const attachment = await prisma.attachment.findUnique({ where: { id } });
+  const attachment = await prisma.attachment.findUnique({ where: { id }, include: { ticket: { select: { projectId: true } } } });
   if (!attachment) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
+
+  const denied = await denyUnlessProjectAccess(auth.session, attachment.ticket.projectId);
+  if (denied) return denied;
 
   const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || "./uploads");
   const filePath = path.join(uploadDir, path.basename(attachment.storedName));

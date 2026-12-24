@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { eachDayOfInterval, format, subDays } from "date-fns";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
+import { visibleProjects } from "@/backend/project-access";
 import { getOpenAges, getRecentMetrics } from "@/backend/metrics";
 import { computeBlockedInfo } from "@/backend/ticket-events";
 import { PRIORITY_META, TYPE_META } from "@/shared/constants";
@@ -17,6 +18,7 @@ export async function GET(req: NextRequest) {
   const exportFormat = searchParams.get("format");
 
   const projects = await prisma.project.findMany({
+    where: visibleProjects(auth.session),
     select: { id: true, key: true, name: true, color: true },
     orderBy: { createdAt: "asc" },
   });
@@ -36,7 +38,7 @@ export async function GET(req: NextRequest) {
       openByType: [],
       openAges: [],
       loggedByPerson: [],
-      recent: (await getRecentMetrics([])).recent,
+      recent: (await getRecentMetrics([], { id: { in: [] } })).recent,
       flow: { created: [], completed: [] },
       openDueDates: [],
       summary: { total: 0, done: 0, open: 0, blocked: 0, totalPoints: 0, donePoints: 0, completionRate: 0 },
@@ -223,7 +225,7 @@ export async function GET(req: NextRequest) {
     label: TYPE_META[type].label,
     value: openTickets.filter((t) => t.type === type).length,
   }));
-  const { recent, loggedByPerson } = await getRecentMetrics(tickets, activeProject.id);
+  const { recent, loggedByPerson } = await getRecentMetrics(tickets, { id: activeProject.id });
   // A little more than the 12 weeks shown, to cover every time zone
   const flowStart = subDays(new Date(), 86);
 

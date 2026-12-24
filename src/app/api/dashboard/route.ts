@@ -4,15 +4,19 @@ import { addDays, subDays } from "date-fns";
 import prisma from "@/backend/prisma";
 import { getOpenAges, getRecentMetrics } from "@/backend/metrics";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
+import { getVisibleProjectIds, visibleProjects } from "@/backend/project-access";
 import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
 
 export async function GET() {
   const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
-  const [projects, allTicketsRaw, activeSprints, recentActivity, unreadNotifications] =
+  const project = visibleProjects(auth.session);
+  const [visibleIds, projects, allTicketsRaw, activeSprints, recentActivity, unreadNotifications] =
     await Promise.all([
+      getVisibleProjectIds(auth.session),
       prisma.project.findMany({
+        where: project,
         include: {
           lead: { select: SAFE_USER_SELECT },
           statuses: { orderBy: { order: "asc" } },
@@ -21,12 +25,12 @@ export async function GET() {
         orderBy: { createdAt: "asc" },
       }),
       prisma.ticket.findMany({
-        where: { type: { not: "SUBTASK" } },
+        where: { project, type: { not: "SUBTASK" } },
         include: TICKET_CARD_INCLUDE,
         orderBy: [{ updatedAt: "desc" }],
       }),
       prisma.sprint.findMany({
-        where: { status: "ACTIVE" },
+        where: { project, status: "ACTIVE" },
         include: {
           project: { select: { id: true, key: true, name: true, color: true } },
           tickets: {
@@ -36,6 +40,7 @@ export async function GET() {
         },
       }),
       prisma.activityLog.findMany({
+        where: { project },
         include: {
           actor: { select: SAFE_USER_SELECT },
           ticket: { select: { id: true, key: true, title: true } },
@@ -49,7 +54,7 @@ export async function GET() {
       }),
     ]);
 
-  const allTickets = allTicketsRaw.map(serializeTicketCard);
+  const allTickets = allTicketsRaw.map((t) => serializeTicketCard(t, visibleIds));
   const myTickets = allTickets.filter(
     (t) =>
       t.status.category !== "DONE" &&
@@ -62,7 +67,7 @@ export async function GET() {
   const openTickets = allTickets.filter((t) => t.status.category !== "DONE");
   const doneTickets = allTickets.filter((t) => t.status.category === "DONE");
 
-  const { recent } = await getRecentMetrics(allTicketsRaw);
+  const { recent } = await getRecentMetrics(allTicketsRaw, project);
   const byPerson = new Map<string, { id: string; label: string; value: number }>();
   for (const t of openTickets) {
     const people = t.assignees.length > 0 ? t.assignees.map((a) => a.user) : t.assignee ? [t.assignee] : [];

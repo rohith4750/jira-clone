@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/backend/prisma";
 import { requireApiAuth, SAFE_USER_SELECT } from "@/backend/auth";
 import { resolveCustomFields, saveCustomFields } from "@/backend/custom-fields";
-import { denyUnlessProjectRole, getProjectRole } from "@/backend/project-access";
+import { canAllOpenProjects, denyUnlessProjectAccess, denyUnlessProjectRole, getProjectRole, getVisibleProjectIds, NO_ACCESS_ASSIGNEE } from "@/backend/project-access";
 import { formatDuration } from "@/shared/sla";
 import { updateTicketSchema } from "@/backend/validations";
 import { resolveLabelIds } from "@/backend/ticket-labels";
-import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
+import { hideIfForeign, TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
 import { moveToSprint, resolvePlacement } from "@/backend/ticket-hierarchy";
 import { findBlockedMove } from "@/backend/workflow-rules";
 import {
@@ -54,6 +54,7 @@ export async function GET(
           targetTicket: {
             select: {
               id: true,
+              projectId: true,
               key: true,
               title: true,
               type: true,
@@ -69,6 +70,7 @@ export async function GET(
           sourceTicket: {
             select: {
               id: true,
+              projectId: true,
               key: true,
               title: true,
               type: true,
@@ -103,13 +105,21 @@ export async function GET(
     return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
   }
 
-  const activeBlockers = ticket.incomingLinks.filter(
+  const denied = await denyUnlessProjectAccess(auth.session, ticket.projectId);
+  if (denied) return denied;
+
+  const visibleIds = await getVisibleProjectIds(auth.session);
+  const outgoingLinks = ticket.outgoingLinks.map((l) => ({ ...l, targetTicket: hideIfForeign(l.targetTicket, visibleIds) }));
+  const incomingLinks = ticket.incomingLinks.map((l) => ({ ...l, sourceTicket: hideIfForeign(l.sourceTicket, visibleIds) }));
+  const activeBlockers = incomingLinks.filter(
     (l) => l.type === "BLOCKS" && l.sourceTicket.status.category !== "DONE"
   );
 
   return NextResponse.json({
     ticket: {
       ...ticket,
+      outgoingLinks,
+      incomingLinks,
       dueDate: ticket.dueDate ? ticket.dueDate.toISOString() : null,
       resolvedAt: ticket.resolvedAt ? ticket.resolvedAt.toISOString() : null,
       createdAt: ticket.createdAt.toISOString(),
@@ -182,7 +192,7 @@ export async function PATCH(
         toStatusId: targetStatus.id,
         assigneeId: effectiveAssignee ?? null,
         comment: data.transitionComment,
-        role: await getProjectRole(auth.session, existing.projectId),
+        role: (await getProjectRole(auth.session, existing.projectId)) ?? "VIEWER",
       },
     ]);
     if (blocked) {
@@ -223,6 +233,13 @@ export async function PATCH(
     assigneeIds !== undefined
       ? Array.from(new Set(assigneeIds.filter(Boolean)))
       : undefined;
+
+  // Someone who lost access may stay on their old tickets, but can't be put on another
+  const assigned = new Set([existing.assigneeId, ...existing.assignees.map((a) => a.userId)]);
+  const requestedAssignees = normalizedAssigneeIds ?? (data.assigneeId ? [data.assigneeId] : []);
+  if (!(await canAllOpenProjects(requestedAssignees.filter((id) => !assigned.has(id)), [existing.projectId]))) {
+    return NextResponse.json({ error: NO_ACCESS_ASSIGNEE }, { status: 400 });
+  }
 
   const resolvedAt =
     data.statusId && data.statusId !== existing.statusId
@@ -515,7 +532,7 @@ export async function PATCH(
     await captureSprintSnapshot(updated.sprintId);
   }
 
-  return NextResponse.json({ ticket: serializeTicketCard(updated) });
+  return NextResponse.json({ ticket: serializeTicketCard(updated, await getVisibleProjectIds(auth.session)) });
 }
 
 export async function DELETE(

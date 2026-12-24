@@ -48,7 +48,7 @@ import {
   useToggleWatchMutation,
   useUpdateTicketMutation,
 } from "@/frontend/api/services/tickets-api";
-import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { useProjectPeople } from "@/frontend/hooks/useProjectPeople";
 import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
 import {
   Avatar,
@@ -105,7 +105,7 @@ export function TicketDetailPanel({
   const labels = project?.labels ?? [];
   const customFields = project?.customFields ?? [];
   const { currentData: epics = [] } = useGetTicketsQuery(projectKey ? { projectKey, type: "EPIC" } : skipToken);
-  const { data: users = [] } = useGetUsersQuery();
+  const { people: users } = useProjectPeople(project);
   const { currentData: watch } = useGetWatchQuery(ticketKey);
   const { currentData: reactions = [] } = useGetReactionsQuery(ticketKey);
   const watching = watch?.watching ?? false;
@@ -1349,7 +1349,11 @@ export function TicketDetailPanel({
 
               <FieldRow label="Assignees">
                 <MultiAssigneeSelect
-                  users={users}
+                  users={[
+                    ...users,
+                    // Someone who lost access stays on the ticket until they are taken off it
+                    ...(ticket.assignees ?? []).map((a) => a.user).filter((a) => !users.some((u) => u.id === a.id)),
+                  ]}
                   label=""
                   commitOnClose
                   disabled={!canEdit}

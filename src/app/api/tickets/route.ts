@@ -3,7 +3,7 @@ import { Prisma, TicketPriority, TicketType } from "@prisma/client";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { resolveCustomFields, saveCustomFields } from "@/backend/custom-fields";
-import { denyUnlessProjectRole } from "@/backend/project-access";
+import { canAllOpenProjects, denyUnlessProjectRole, getVisibleProjectIds, NO_ACCESS_ASSIGNEE, visibleProjects } from "@/backend/project-access";
 import { createTicketSchema } from "@/backend/validations";
 import { resolveLabelIds } from "@/backend/ticket-labels";
 import { TICKET_CARD_INCLUDE, serializeTicketCard } from "@/backend/ticket-queries";
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
 
   const where: Prisma.TicketWhereInput = {};
   // Each filter with alternatives adds its own entry, so filters combine instead of replacing each other
-  const and: Prisma.TicketWhereInput[] = [];
+  const and: Prisma.TicketWhereInput[] = [{ project: visibleProjects(auth.session) }];
   where.AND = and;
 
   if (projectId) where.projectId = projectId;
@@ -102,14 +102,17 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const rawTickets = await prisma.ticket.findMany({
-    where,
-    include: TICKET_CARD_INCLUDE,
-    orderBy: [{ rank: "asc" }, { createdAt: "desc" }],
-    take: limit,
-  });
+  const [visibleIds, rawTickets] = await Promise.all([
+    getVisibleProjectIds(auth.session),
+    prisma.ticket.findMany({
+      where,
+      include: TICKET_CARD_INCLUDE,
+      orderBy: [{ rank: "asc" }, { createdAt: "desc" }],
+      take: limit,
+    }),
+  ]);
 
-  let tickets = rawTickets.map(serializeTicketCard);
+  let tickets = rawTickets.map((t) => serializeTicketCard(t, visibleIds));
   if (blockedOnly) {
     tickets = tickets.filter((t) => t.isBlocked);
   }
@@ -180,6 +183,9 @@ export async function POST(req: NextRequest) {
         : []
     )
   );
+  if (!(await canAllOpenProjects(assigneeIds, [project.id]))) {
+    return NextResponse.json({ error: NO_ACCESS_ASSIGNEE }, { status: 400 });
+  }
   const primaryAssigneeId = assigneeIds[0] ?? null;
 
   // Atomically bump project sequence number for unique key generation (e.g. PYT-23)
@@ -278,5 +284,5 @@ export async function POST(req: NextRequest) {
     await captureSprintSnapshot(created.sprintId);
   }
 
-  return NextResponse.json({ ticket: serializeTicketCard(created) }, { status: 201 });
+  return NextResponse.json({ ticket: serializeTicketCard(created, await getVisibleProjectIds(auth.session)) }, { status: 201 });
 }

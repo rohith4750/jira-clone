@@ -265,11 +265,12 @@ model PullReviewer {
   @@unique([pullRequestId, userId])
 }
 
+/// Someone who can open the project. Workspace admins can open every project without one.
 model ProjectMember {
   id           String    @id @default(cuid())
   projectId    String
   userId       String
-  /// Workspace role when the member was added. Not used for access checks.
+  /// Not used. Their role is roleOverride, or else their workspace role.
   role         UserRole  @default(MEMBER)
   /// Role in this project. Null means the user's workspace role applies.
   roleOverride UserRole?

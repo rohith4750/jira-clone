@@ -28,7 +28,7 @@ import {
   useToggleAutomationMutation,
   useUpdateProjectMutation,
 } from "@/frontend/api/services/projects-api";
-import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { useProjectPeople } from "@/frontend/hooks/useProjectPeople";
 import { roleAtLeast } from "@/shared/roles";
 import { useAppActions } from "@/frontend/store/hooks";
 import { CustomFieldsSettings } from "@/frontend/components/projects/CustomFieldsSettings";
@@ -47,7 +47,7 @@ export default function ProjectSettingsPage() {
   const confirm = useConfirm();
 
   const { currentData: project, isFetching, error: projectError } = useGetProjectQuery(projectKey);
-  const { data: users = [] } = useGetUsersQuery();
+  const { people: users } = useProjectPeople(project);
   const loading = isFetching && !project;
   const [createStatus] = useAddStatusMutation();
   const [reorderStatuses] = useReorderStatusesMutation();

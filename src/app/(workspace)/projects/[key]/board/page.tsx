@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { useGetProjectQuery } from "@/frontend/api/services/projects-api";
 import { useCreateTicketMutation, useGetTicketsQuery, useUpdateTicketMutation } from "@/frontend/api/services/tickets-api";
-import { useGetUsersQuery } from "@/frontend/api/services/workspace-api";
+import { useProjectPeople } from "@/frontend/hooks/useProjectPeople";
 import { roleAtLeast } from "@/shared/roles";
 import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
 import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
@@ -54,7 +54,6 @@ import type { SafeUser, TicketCardDTO, WorkflowStatusDTO } from "@/shared/types"
 
 // Stable fallbacks, so the memos below don't rerun while data loads
 const NO_TICKETS: TicketCardDTO[] = [];
-const NO_USERS: SafeUser[] = [];
 
 export default function BoardPage() {
   const params = useParams<{ key: string }>();
@@ -65,7 +64,7 @@ export default function BoardPage() {
   const live = useLivePolling();
   const { currentData: project, isFetching: projectFetching, error: projectError } = useGetProjectQuery(projectKey, live);
   const { currentData: tickets = NO_TICKETS, isLoading: ticketsLoading } = useGetTicketsQuery({ projectKey }, live);
-  const { data: users = NO_USERS } = useGetUsersQuery();
+  const { people: users } = useProjectPeople(project);
   const [updateTicket] = useUpdateTicketMutation();
   const [createTicket] = useCreateTicketMutation();
   const { getMovePatch, moveCommentDialog } = useMoveComment(project);

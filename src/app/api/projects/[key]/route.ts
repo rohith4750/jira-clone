@@ -42,6 +42,8 @@ export async function GET(
   }
 
   const myRole = await getProjectRole(auth.session, project.id);
+  if (!myRole) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
   const { githubWebhookSecret, ...safeProject } = project;
   return NextResponse.json({
     project: {
@@ -81,7 +83,20 @@ export async function PATCH(
 
   const project = await prisma.project.update({
     where: { id: existing.id },
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      // Whoever leads a project can open it
+      ...(leadId
+        ? {
+            members: {
+              connectOrCreate: {
+                where: { projectId_userId: { projectId: existing.id, userId: leadId } },
+                create: { userId: leadId },
+              },
+            },
+          }
+        : {}),
+    },
     include: {
       lead: { select: SAFE_USER_SELECT },
       statuses: { orderBy: { order: "asc" } },
