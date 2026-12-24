@@ -8,7 +8,6 @@ import {
   Chip,
   CircularProgress,
   IconButton,
-  MenuItem,
   Switch,
   Table,
   TableBody,
@@ -16,7 +15,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -28,7 +26,6 @@ import { DeleteUserDialog } from "@/frontend/components/users/DeleteUserDialog";
 import { UserFormModal } from "@/frontend/components/users/UserFormModal";
 import { PERMISSION_MATRIX } from "@/shared/constants";
 import type { SafeUser } from "@/shared/types";
-import { UserRole } from "@prisma/client";
 
 export default function UsersPage() {
   const { user: me } = useCurrentUser();
@@ -40,11 +37,6 @@ export default function UsersPage() {
   const [deleting, setDeleting] = useState<SafeUser | null>(null);
 
   const isAdmin = me?.role === "ADMIN";
-
-  async function updateRole(userId: string, newRole: UserRole) {
-    const { error } = await updateUser({ id: userId, role: newRole });
-    if (!error) toast(`Updated role to ${newRole}`);
-  }
 
   async function toggleActive(u: SafeUser) {
     const { error } = await updateUser({ id: u.id, isActive: !u.isActive });
@@ -122,22 +114,7 @@ export default function UsersPage() {
                       <Typography variant="caption" color="text.secondary">{u.department}</Typography>
                     </TableCell>
                     <TableCell>
-                      {isAdmin && u.id !== me?.id ? (
-                        <TextField
-                          select
-                          size="small"
-                          value={u.role}
-                          onChange={(e) => updateRole(u.id, e.target.value as UserRole)}
-                          sx={{ minWidth: 120 }}
-                        >
-                          <MenuItem value="ADMIN">Admin</MenuItem>
-                          <MenuItem value="MANAGER">Manager</MenuItem>
-                          <MenuItem value="MEMBER">Member</MenuItem>
-                          <MenuItem value="VIEWER">Viewer</MenuItem>
-                        </TextField>
-                      ) : (
-                        <RoleBadge role={u.role} />
-                      )}
+                      <RoleBadge role={u.role} />
                     </TableCell>
                     <TableCell sx={{ fontFamily: "var(--font-mono)", fontSize: "0.78rem" }}>
                       {u._count?.assignedTickets ?? 0} tickets
