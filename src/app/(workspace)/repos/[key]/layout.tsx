@@ -36,7 +36,7 @@ export default function RepoLayout({ children }: { children: React.ReactNode }) 
 
   return (
     <RepoContext.Provider value={repo}>
-      <header className="border-b border-border bg-surface-elevated px-4 pt-5 lg:px-6">
+      <header className="border-b border-border bg-surface-elevated px-4 pt-4 lg:px-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
           <span className="icon-tile tone-blue h-11 w-11"><FileCode2 size={21} /></span>
           <div className="min-w-0 flex-1 basis-[calc(100%-56px)] sm:basis-0">
@@ -67,7 +67,7 @@ export default function RepoLayout({ children }: { children: React.ReactNode }) 
           ))}
         </nav>
       </header>
-      <div className="mx-auto max-w-[1400px] space-y-5 p-4 lg:p-6">{children}</div>
+      <div className="page-body">{children}</div>
     </RepoContext.Provider>
   );
 }

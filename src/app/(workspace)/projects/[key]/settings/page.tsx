@@ -207,7 +207,7 @@ export default function ProjectSettingsPage() {
         description={project.description}
       />
 
-      <div className="mx-auto w-full max-w-6xl space-y-6 p-5 lg:p-6">
+      <div className="page-body">
         {/* Inner section tabs */}
         <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface-elevated p-1 shadow-sm">
           {[
@@ -243,7 +243,7 @@ export default function ProjectSettingsPage() {
 
         {/* WORKFLOW TAB */}
         {tab === "workflow" && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <section className="card p-5 space-y-4">
               <div>
                 <h2 className="text-base font-bold text-ink">Board Columns & Statuses</h2>
@@ -451,7 +451,7 @@ export default function ProjectSettingsPage() {
 
         {/* AUTOMATIONS TAB */}
         {tab === "automations" && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <section className="card p-5 space-y-4">
               <div>
                 <h2 className="text-base font-bold text-ink">Automation Rules</h2>

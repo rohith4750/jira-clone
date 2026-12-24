@@ -710,7 +710,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             bgcolor: "background.paper",
           }}
         >
-          <Toolbar sx={{ minHeight: "56px !important", height: 56, px: { xs: 2, lg: 3 }, justifyContent: "space-between", gap: 2 }}>
+          <Toolbar sx={{ minHeight: "56px !important", height: 56, px: { xs: 2, lg: 2.5 }, justifyContent: "space-between", gap: 2 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
               <IconButton
                 size="small"

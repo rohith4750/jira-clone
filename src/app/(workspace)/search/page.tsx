@@ -119,7 +119,7 @@ function SearchContent() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-5 lg:p-7">
+    <div className="page-body">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink">Search Tickets</h1>
         <p className="mt-1 text-sm text-ink-muted">

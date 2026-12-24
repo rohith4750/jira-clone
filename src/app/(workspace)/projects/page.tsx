@@ -107,7 +107,7 @@ export default function ProjectsPage() {
   }
 
   return (
-    <Box sx={{ maxWidth: 1280, mx: "auto", p: { xs: 2.5, lg: 3.5 }, display: "flex", flexDirection: "column", gap: 3 }}>
+    <Box className="page-body">
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 2 }}>
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 700 }}>Projects</Typography>
@@ -127,7 +127,7 @@ export default function ProjectsPage() {
           <CircularProgress />
         </Box>
       ) : (
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "repeat(3, 1fr)" }, gap: 2.5 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "repeat(3, 1fr)" }, gap: 2 }}>
           {projects.map((p) => (
             <Card key={p.id} sx={{ display: "flex", flexDirection: "column", "&:hover": { boxShadow: "0 4px 14px rgba(10,37,64,0.12)" } }}>
               <CardContent sx={{ p: 2.5, flex: 1, display: "flex", flexDirection: "column" }}>

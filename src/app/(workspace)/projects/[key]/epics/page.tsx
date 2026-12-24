@@ -52,7 +52,7 @@ export default function EpicsPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-6xl space-y-5 p-5 lg:p-6">
+      <div className="page-body">
         {epics.map((epic) => {
           const isOpen = expanded[epic.id] ?? true;
           return (

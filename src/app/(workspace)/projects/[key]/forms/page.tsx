@@ -79,7 +79,7 @@ export default function ProjectFormsPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-5xl space-y-4 p-5 lg:p-6">
+      <div className="page-body">
         <div>
           <h2 className="text-base font-bold text-ink">Shareable Intake Forms</h2>
           <p className="text-xs text-ink-muted">
@@ -87,7 +87,7 @@ export default function ProjectFormsPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {project.intakeForms.map((form) => {
             const path = `/forms/${form.slug}`;
             return (

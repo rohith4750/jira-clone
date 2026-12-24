@@ -325,7 +325,7 @@ export default function BacklogPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-7xl space-y-5 p-5 lg:p-6">
+      <div className="page-body">
         {/* Filters */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">

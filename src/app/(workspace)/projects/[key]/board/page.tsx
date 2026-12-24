@@ -49,7 +49,7 @@ import {
   StoryPointsBadge,
   TypeIcon,
 } from "@/frontend/components/ui/Badges";
-import { cn, formatCompactDate, isDueOverdue } from "@/shared/utils";
+import { cn, formatCompactDate, isDueOverdue, plural } from "@/shared/utils";
 import type { SafeUser, TicketCardDTO, WorkflowStatusDTO } from "@/shared/types";
 
 // Stable fallbacks, so the memos below don't rerun while data loads
@@ -236,7 +236,7 @@ export default function BoardPage() {
   const blockedCount = filteredTickets.filter((t) => t.isBlocked).length;
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden">
+    <div className="flex h-[calc(100vh-57px)] flex-col overflow-hidden">
       <ProjectHeader
         projectKey={project.key}
         projectName={project.name}
@@ -261,7 +261,7 @@ export default function BoardPage() {
       />
 
       {/* Board Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-surface-elevated/70 px-5 py-2.5 lg:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-surface-elevated/70 px-4 py-2 lg:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted" />
@@ -269,7 +269,7 @@ export default function BoardPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter board…"
-              className="input-field w-44 py-1.5 pl-8 text-xs"
+              className="input-field w-40 py-1.5 pl-8 text-xs"
             />
           </div>
 
@@ -278,7 +278,7 @@ export default function BoardPage() {
             size="small"
             value={sprintFilter}
             onChange={(e) => setSprintFilter(e.target.value)}
-            sx={{ minWidth: 210, "& .MuiOutlinedInput-root": { fontSize: "0.78rem", height: 34 } }}
+            sx={{ width: 190, "& .MuiOutlinedInput-root": { fontSize: "0.78rem", height: 34 }, "& .MuiSelect-select": { display: "block !important", lineHeight: "36px !important" } }}
           >
             <MenuItem value="active">{activeSprint ? `Active: ${activeSprint.name}` : "Active sprint"}</MenuItem>
             <MenuItem value="all">All Project Tickets</MenuItem>
@@ -335,16 +335,16 @@ export default function BoardPage() {
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-ink-muted">
-          <span className="hidden md:inline-flex items-center gap-1">
+          <span className="hidden 2xl:inline-flex items-center gap-1">
             <Sparkles size={11} className="text-brand-500" />
             {project.statuses.length} custom columns
           </span>
-          <span className="font-mono font-semibold text-ink">{filteredTickets.length} issues</span>
+          <span className="font-mono font-semibold text-ink">{plural(filteredTickets.length, "issue")}</span>
         </div>
       </div>
 
       {awaitingSprint && (
-        <p className="border-b border-border bg-surface-muted/40 px-5 py-2.5 text-xs text-ink-secondary lg:px-6">
+        <p className="border-b border-border bg-surface-muted/40 px-4 py-2 text-xs text-ink-secondary lg:px-5">
           No sprint is active, so the board is empty. Start one from the{" "}
           <Link href={`/projects/${project.key}/backlog`} className="font-semibold text-brand-600 hover:underline">
             Backlog
@@ -354,14 +354,14 @@ export default function BoardPage() {
       )}
 
       {/* Kanban Columns Canvas */}
-      <div className="board-canvas flex-1 overflow-x-auto overflow-y-hidden p-4 lg:p-5">
+      <div className="board-canvas flex-1 overflow-x-auto overflow-y-hidden px-4 py-3 lg:px-5">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
         >
-          <div className="flex h-full items-start gap-3.5">
+          <div className="flex h-full items-start gap-3">
             {project.statuses.map((status) => {
               const colTickets = ticketsByStatus.get(status.id) || [];
               const overWip = status.wipLimit !== null && colTickets.length > status.wipLimit;
@@ -447,7 +447,7 @@ function BoardColumn({
     <div
       ref={setNodeRef}
       className={cn(
-        "flex h-full w-[296px] shrink-0 flex-col rounded-xl border transition-colors",
+        "flex h-full min-w-[250px] max-w-[440px] flex-1 flex-col rounded-xl border transition-colors",
         isOver
           ? "border-brand-500 bg-brand-50/40 dark:bg-brand-950/25"
           : overWip

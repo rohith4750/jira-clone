@@ -136,7 +136,7 @@ export default function TimelinePage() {
         }
       />
 
-      <Box sx={{ p: { xs: 2, lg: 3 }, flex: 1 }}>
+      <Box sx={{ p: { xs: 2, lg: 2.5 }, flex: 1 }}>
         <Card sx={{ overflow: "hidden" }}>
           <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", px: 2.5, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>

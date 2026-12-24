@@ -127,6 +127,11 @@
     @apply h-auto py-2 leading-relaxed;
   }
 
+  /* The content of every page: the same edges and gaps everywhere */
+  .page-body {
+    @apply w-full space-y-4 p-4 lg:p-5;
+  }
+
   /* Pycube DS Card Spec: 12px radius, crisp border, navy-tinted shadow */
   .card {
     @apply rounded-card border border-border bg-surface-elevated shadow-card;

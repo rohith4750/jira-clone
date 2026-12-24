@@ -83,7 +83,7 @@ export default function CalendarPage() {
         description={project.description}
       />
 
-      <div className="space-y-3 p-5 lg:p-6">
+      <div className="space-y-3 p-4 lg:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn-secondary px-2 py-1.5" aria-label="Previous month" onClick={() => setMonth((m) => addMonths(m, -1))}>
             <ChevronLeft size={14} />

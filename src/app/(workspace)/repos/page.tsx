@@ -32,7 +32,7 @@ export default function ReposPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-4 lg:p-6">
+    <div className="page-body">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold leading-8 text-ink">Repositories</h1>

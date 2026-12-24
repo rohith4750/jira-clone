@@ -46,8 +46,8 @@ export function ProjectHeader({
         borderBottom: 1,
         borderColor: "divider",
         bgcolor: "background.paper",
-        px: { xs: 2, lg: 3 },
-        pt: 2,
+        px: { xs: 2, lg: 2.5 },
+        pt: 1.5,
       }}
     >
       <Box
@@ -57,7 +57,7 @@ export function ProjectHeader({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 1.5,
-          pb: 1.25,
+          pb: 0.5,
         }}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
@@ -111,6 +111,12 @@ export function ProjectHeader({
         scrollButtons="auto"
         textColor="primary"
         indicatorColor="primary"
+        sx={{
+          // An arrow that can't be used would only leave a gap
+          "& .MuiTabs-scrollButtons.Mui-disabled": { display: "none" },
+          "& .MuiTab-root": { minWidth: 0, px: 1.25 },
+          "& .MuiTab-root > .MuiTab-icon": { mr: 0.75 },
+        }}
       >
         {tabs.map((tab) => (
           <Tab
@@ -120,7 +126,6 @@ export function ProjectHeader({
             icon={tab.icon}
             iconPosition="start"
             label={tab.label}
-            sx={{ gap: 0.75 }}
           />
         ))}
       </Tabs>

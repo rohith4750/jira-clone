@@ -45,7 +45,7 @@ export default function DashboardPage() {
   const firstName = user?.name?.split(" ")[0] || "there";
 
   return (
-    <Box sx={{ maxWidth: 1680, mx: "auto", p: { xs: 2, lg: 3 }, display: "flex", flexDirection: "column", gap: 2 }}>
+    <Box className="page-body">
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
         <Box>
           <Typography component="h1" variant="h5" color="text.primary" sx={{ fontWeight: 700 }}>

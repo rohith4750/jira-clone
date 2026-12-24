@@ -85,7 +85,7 @@ export default function ReleasesPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-6xl space-y-5 p-5 lg:p-6">
+      <div className="page-body">
         {releases.map((rel) => {
           const stats = rel.stats || { total: 0, done: 0, inProgress: 0, todo: 0, points: 0, completedPoints: 0 };
           const pctDone = stats.total > 0 ? (stats.done / stats.total) * 100 : 0;

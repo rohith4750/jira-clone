@@ -55,7 +55,7 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-5 lg:p-7">
+    <div className="page-body">
       {/* Header & Controls */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -126,7 +126,7 @@ export default function ReportsPage() {
 
       {/* KPI Strip */}
       {data && (
-        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <StatBox label="Completion Rate" value={`${data.summary.completionRate}%`} sub={`${data.summary.done}/${data.summary.total} tickets`} icon={CheckCircle2} tone="emerald" />
           <StatBox label="Open Tickets" value={String(data.summary.open)} sub="Across active & backlog" icon={Layers} tone="blue" />
           <StatBox label="Blocked Tickets" value={String(data.summary.blocked)} sub="Needs immediate triage" icon={AlertOctagon} tone="red" />
@@ -139,7 +139,7 @@ export default function ReportsPage() {
       )}
 
       {/* Charts Grid */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Burndown Chart */}
         <section className="card p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
@@ -280,7 +280,7 @@ export default function ReportsPage() {
             <p className="mb-4 text-xs text-ink-muted">Last 12 weeks. When more is created than completed, the backlog grows.</p>
             <WeeklyFlow flow={data.flow} />
           </section>
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Panel title="Open by priority">
               <BarList rows={data.openByPriority} hrefFor={(row) => `/search?projectKey=${projectKey}&priority=${row.id}&open=true`} empty="There are no open tickets." />
             </Panel>
