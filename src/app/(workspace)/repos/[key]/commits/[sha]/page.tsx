@@ -2,10 +2,12 @@
 
 import React from "react";
 import { useParams } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 import { useGetCommitQuery } from "@/frontend/api/services/repo-api";
-import { DiffView } from "@/frontend/components/repo/DiffView";
-import { RepoStatus, useRepo } from "@/frontend/components/repo/RepoParts";
+import { DiffView, FilesHeading } from "@/frontend/components/repo/DiffView";
+import { authorColor, RepoStatus, useRepo } from "@/frontend/components/repo/RepoParts";
 import { TicketText } from "@/frontend/components/repo/RepoText";
+import { Avatar } from "@/frontend/components/ui/Badges";
 import { formatRelativeTime } from "@/shared/utils";
 
 export default function CommitPage() {
@@ -18,14 +20,19 @@ export default function CommitPage() {
   const details = rest.join("\n").trim();
   return (
     <>
-      <section className="card p-4">
-        <h2 className="text-base font-bold text-ink"><TicketText>{subject}</TicketText></h2>
-        {details && <p className="mt-2 whitespace-pre-wrap text-[13px] text-ink-secondary"><TicketText>{details}</TicketText></p>}
-        <p className="mt-3 text-xs text-ink-muted">
-          {commit.author}
-          {commit.date && ` · ${formatRelativeTime(commit.date)}`} · <a href={commit.url} target="_blank" rel="noreferrer" className="font-mono hover:underline">{commit.sha.slice(0, 12)}</a>
-        </p>
-      </section>
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-start gap-3">
+          <h2 className="min-w-0 flex-1 basis-full break-words text-2xl font-bold leading-8 text-ink sm:basis-0"><TicketText>{subject}</TicketText></h2>
+          <a href={commit.url} target="_blank" rel="noreferrer" className="btn-secondary"><ExternalLink size={14} /> Open on GitHub</a>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] text-ink-muted">
+          <Avatar name={commit.author} color={authorColor(commit.author)} />
+          <span><strong className="font-semibold text-ink">{commit.author}</strong>{commit.date && ` committed ${formatRelativeTime(commit.date)}`}</span>
+          <span className="rounded-md bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink-secondary">{commit.sha.slice(0, 7)}</span>
+        </div>
+      </header>
+      {details && <p className="card whitespace-pre-wrap break-words p-5 text-sm leading-6 text-ink-secondary"><TicketText>{details}</TicketText></p>}
+      <FilesHeading files={commit.files} />
       <DiffView files={commit.files} />
     </>
   );

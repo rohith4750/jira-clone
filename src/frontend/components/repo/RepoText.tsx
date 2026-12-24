@@ -17,7 +17,7 @@ export function TicketText({ children }: { children: string }) {
     <>
       {children.split(new RegExp(`\\b(${keys.join("|")})\\b`)).map((part, i) =>
         i % 2 === 1 ? (
-          <button key={i} type="button" onClick={() => openTicket(part)} className="font-semibold text-[#1a6fbe] hover:underline dark:text-[#6face0]">
+          <button key={i} type="button" onClick={() => openTicket(part)} className="relative z-[1] font-semibold text-[#1a6fbe] hover:underline dark:text-[#6face0]">
             {part}
           </button>
         ) : (

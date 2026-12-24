@@ -6,8 +6,9 @@ import { MenuItem } from "@mui/material";
 import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileDiff, GitMerge, MessageSquare, XCircle } from "lucide-react";
 import { useActOnPullMutation, useGetPullQuery } from "@/frontend/api/services/repo-api";
 import { useGetMeQuery } from "@/frontend/api/services/auth-api";
-import { CommentForm, DiffView } from "@/frontend/components/repo/DiffView";
-import { BranchFlow, DiffStat, PullStateBadge, RepoStatus, useRepo } from "@/frontend/components/repo/RepoParts";
+import { CommentForm, DiffView, type DiffTarget } from "@/frontend/components/repo/DiffView";
+import { FileList } from "@/frontend/components/repo/FileList";
+import { authorColor, BranchFlow, DiffStat, PullStateBadge, RepoStatus, useRepo } from "@/frontend/components/repo/RepoParts";
 import { ReviewerList, ReviewerPicker } from "@/frontend/components/repo/Reviewers";
 import { GithubHtml, TicketText } from "@/frontend/components/repo/RepoText";
 import { Avatar } from "@/frontend/components/ui/Badges";
@@ -35,6 +36,7 @@ export default function PullPage() {
   const [act] = useActOnPullMutation();
   const { toast } = useAppActions();
   const [tab, setTab] = useState<"conversation" | "files">("conversation");
+  const [target, setTarget] = useState<DiffTarget | null>(null);
   if (!pr) return <RepoStatus error={error} />;
 
   /** False if it failed; the error shows as a toast */
@@ -111,19 +113,19 @@ export default function PullPage() {
 
       <div id="panel-files" role="tabpanel" aria-labelledby="tab-files" className={cn("space-y-4", tab !== "files" && "hidden")}>
         {pr.files.length < pr.changedFiles && <p className="text-[13px] text-ink-muted">Showing the first {pr.files.length} files. See the rest on GitHub.</p>}
-        <DiffView
-          files={pr.files}
-          comments={pr.lineComments}
-          onComment={repo.canReview && isOpen ? async (c) => Boolean(await send({ action: "line-comment", sha: pr.headSha, ...c })) : undefined}
-        />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <DiffView
+            files={pr.files}
+            comments={pr.lineComments}
+            onComment={repo.canReview && isOpen ? async (c) => Boolean(await send({ action: "line-comment", sha: pr.headSha, ...c })) : undefined}
+            target={target}
+          />
+          <FileList files={pr.files} onSelect={(path) => setTarget({ path })} />
+        </div>
       </div>
     </>
   );
 }
-
-const AUTHOR_COLORS = ["#1a6fbe", "#0b7e8f", "#7c3aed", "#b83434", "#8a6104", "#0f6243"];
-/** GitHub accounts have no color here, so each name always gets the same one */
-const authorColor = (name: string) => AUTHOR_COLORS[Array.from(name).reduce((sum, c) => sum + c.charCodeAt(0), 0) % AUTHOR_COLORS.length];
 
 function ReviewPanel({
   pr,

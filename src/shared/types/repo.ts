@@ -38,6 +38,27 @@ export interface RepoDTO {
   canMerge: boolean;
 }
 
+/** MERGED: the main branch already has everything in it */
+export type BranchState = "IN_REVIEW" | "IN_PROGRESS" | "MERGED";
+
+export interface BranchDetails {
+  name: string;
+  state: BranchState;
+  /** Commits that aren't in the main branch. Null when GitHub couldn't compare them. */
+  ahead: number | null;
+  /** Commits of the main branch that it lacks */
+  behind: number | null;
+  lastCommit: { message: string; author: string; date: string } | null;
+  /** The open pull request, or the one that merged it */
+  pull: { number: number; title: string; state: PullState } | null;
+}
+
+/** GET /api/repos/[key]/branches */
+export interface BranchesDTO {
+  /** Empty when PyRepo isn't connected to GitHub */
+  branches: BranchDetails[];
+}
+
 export type MergeMethod = "merge" | "squash" | "rebase";
 
 export interface CommitItem {

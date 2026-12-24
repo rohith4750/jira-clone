@@ -7,6 +7,7 @@ import { ExternalLink, File, FileQuestion, Folder } from "lucide-react";
 import { useGetRepoContentsQuery } from "@/frontend/api/services/repo-api";
 import { CodeView } from "@/frontend/components/repo/CodeView";
 import { NewBranchButton } from "@/frontend/components/repo/NewBranchButton";
+import { CommandBlock } from "@/frontend/components/repo/PushGuide";
 import { BranchSelect, CommitRow, RepoStatus, useRepo } from "@/frontend/components/repo/RepoParts";
 import { GithubHtml } from "@/frontend/components/repo/RepoText";
 import type { RepoContents } from "@/shared/types/repo";
@@ -32,7 +33,7 @@ export default function RepoFilesPage() {
       <div className="card p-6 text-sm text-ink-secondary">
         <h2 className="mb-2 font-bold text-ink">This repository is empty</h2>
         <p className="mb-3">Add code from your computer:</p>
-        <pre className="overflow-x-auto rounded-lg bg-surface-muted p-3 font-mono text-xs">{`git remote add origin ${repo.url}.git\ngit push -u origin main`}</pre>
+        <CommandBlock label="Add code">{`git remote add origin ${repo.url}.git\ngit push -u origin main`}</CommandBlock>
       </div>
     );
   }
@@ -87,7 +88,7 @@ function FolderView({
         <ul className="divide-y divide-border">
           {path && (
             <li>
-              <Link href={hrefFor(path.split("/").slice(0, -1).join("/"))} className="block px-4 py-2 text-[13px] text-ink-muted hover:bg-surface-muted">..</Link>
+              <Link href={hrefFor(path.split("/").slice(0, -1).join("/"))} className="block px-5 py-2.5 text-[13px] text-ink-muted hover:bg-surface-muted">..</Link>
             </li>
           )}
           {contents.entries.map((entry) => {
@@ -99,7 +100,7 @@ function FolderView({
                 {entry.type === "file" && <span className="text-xs text-ink-muted">{formatFileSize(entry.size)}</span>}
               </>
             );
-            const style = "flex items-center gap-3 px-4 py-2 text-[13px]";
+            const style = "flex items-center gap-3 px-5 py-2.5 text-[13px]";
             return (
               <li key={entry.path}>
                 {entry.type === "other" ? <span className={style}>{row}</span> : <Link href={hrefFor(entry.path)} className={cn(style, "hover:bg-surface-muted")}>{row}</Link>}
@@ -110,7 +111,7 @@ function FolderView({
       </section>
       {contents.readme && (
         <section aria-label="Readme" className="card overflow-hidden">
-          <h2 className="border-b border-border bg-surface-muted/60 px-4 py-2 text-xs font-bold text-ink">{contents.readme.name}</h2>
+          <h2 className="border-b border-border bg-surface-muted/60 px-5 py-3 text-[13px] font-bold text-ink">{contents.readme.name}</h2>
           <GithubHtml className="p-5" html={contents.readme.html} base={{ repo: repo.name, ref: refName, path: path ? `${path}/` : "" }} />
         </section>
       )}
@@ -124,7 +125,7 @@ function FileView({ file, refName }: { file: Extract<RepoContents, { kind: "file
   const hasPreview = Boolean(file.html || file.image);
   return (
     <section aria-label={file.name} className="card overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-border bg-surface-muted/60 px-4 py-1.5 text-xs">
+      <div className="flex items-center gap-2 border-b border-border bg-surface-muted/60 px-5 py-2 text-[13px]">
         <span className="font-mono font-semibold text-ink">{file.name}</span>
         <span className="flex-1 text-ink-muted">{formatFileSize(file.size)}</span>
         {hasPreview && file.text !== null && (

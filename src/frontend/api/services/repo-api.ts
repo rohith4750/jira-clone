@@ -1,5 +1,5 @@
 import { baseApi } from "@/frontend/api/base-api";
-import type { CommitDTO, CommitItem, CompareDTO, PullAction, PullDTO, PullItem, RepoContents, RepoDTO, RepoListDTO, RepoPerson, TicketMove } from "@/shared/types/repo";
+import type { BranchesDTO, CommitDTO, CommitItem, CompareDTO, PullAction, PullDTO, PullItem, RepoContents, RepoDTO, RepoListDTO, RepoPerson, TicketMove } from "@/shared/types/repo";
 
 interface ListPage<T> {
   items: T[];
@@ -16,6 +16,7 @@ export const repoApi = baseApi.injectEndpoints({
       invalidatesTags: ["Repo", "Project"],
     }),
     getRepo: build.query<RepoDTO, string>({ query: (key) => `/repos/${key}`, providesTags: ["Repo", "Project"] }),
+    getBranches: build.query<BranchesDTO, string>({ query: (key) => `/repos/${key}/branches`, providesTags: ["Repo"] }),
     createBranch: build.mutation<{ name: string }, { key: string; name: string; from: string }>({
       query: ({ key, ...body }) => ({ url: `/repos/${key}/branches`, method: "POST", body }),
       invalidatesTags: ["Repo"],
@@ -65,6 +66,7 @@ export const {
   useGetReposQuery,
   useCreateRepoMutation,
   useGetRepoQuery,
+  useGetBranchesQuery,
   useCreateBranchMutation,
   useGetRepoContentsQuery,
   useGetCommitsQuery,

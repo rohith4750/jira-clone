@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react";
+import { DiffStat } from "@/frontend/components/repo/RepoParts";
 import { GithubHtml } from "@/frontend/components/repo/RepoText";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
+import { TONE_CLASS, type Tone } from "@/frontend/components/ui/PageParts";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { parsePatch, type DiffLine } from "@/frontend/lib/diff";
 import type { DiffFile, LineComment } from "@/shared/types/repo";
-import { cn, formatRelativeTime } from "@/shared/utils";
+import { cn, formatRelativeTime, plural } from "@/shared/utils";
 
 type Side = "LEFT" | "RIGHT";
 /** Resolves to false when the comment wasn't saved */
@@ -21,7 +23,36 @@ const LINE_STYLE: Record<DiffLine["kind"], string> = {
 };
 const SIGN: Record<DiffLine["kind"], string> = { add: "+", remove: "-", same: " ", hunk: " " };
 
-export function DiffView({ files, comments = [], onComment }: { files: DiffFile[]; comments?: LineComment[]; onComment?: AddLineComment }) {
+const STATUS_TONE: Record<string, Tone> = { added: "green", removed: "red", renamed: "violet" };
+
+/** How much changed, above the files */
+export function FilesHeading({ files }: { files: DiffFile[] }) {
+  return (
+    <h3 className="flex flex-wrap items-center gap-3 pt-1 text-[15px] font-bold text-ink">
+      {/* GitHub lists at most 300 files */}
+      {files.length >= 300 ? "First 300 changed files" : plural(files.length, "changed file")}
+      <DiffStat additions={files.reduce((sum, f) => sum + f.additions, 0)} deletions={files.reduce((sum, f) => sum + f.deletions, 0)} />
+    </h3>
+  );
+}
+
+/** A new object each time, so the same file can be chosen again */
+export interface DiffTarget {
+  path: string;
+}
+
+export function DiffView({
+  files,
+  comments = [],
+  onComment,
+  target,
+}: {
+  files: DiffFile[];
+  comments?: LineComment[];
+  onComment?: AddLineComment;
+  /** The file to open and scroll to */
+  target?: DiffTarget | null;
+}) {
   return (
     <div className="space-y-4">
       {files.map((file) => (
@@ -32,20 +63,28 @@ export function DiffView({ files, comments = [], onComment }: { files: DiffFile[
           startsOpen={files.length <= 40}
           comments={comments.filter((c) => c.path === file.path)}
           onComment={onComment}
+          target={target?.path === file.path ? target : null}
         />
       ))}
     </div>
   );
 }
 
-function FileDiff({ file, startsOpen, comments, onComment }: { file: DiffFile; startsOpen: boolean; comments: LineComment[]; onComment?: AddLineComment }) {
+function FileDiff({ file, startsOpen, comments, onComment, target }: { file: DiffFile; startsOpen: boolean; comments: LineComment[]; onComment?: AddLineComment; target: DiffTarget | null }) {
   const [open, setOpen] = useState(startsOpen);
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!target) return;
+    setOpen(true);
+    card.current?.scrollIntoView({ block: "start" });
+  }, [target]);
   const [writing, setWriting] = useState<{ line: number; side: Side } | null>(null);
   const lines = useMemo(() => (open && file.patch ? parsePatch(file.patch) : []), [open, file.patch]);
+  const nameStart = file.path.lastIndexOf("/") + 1;
   const outdated = comments.filter((c) => c.line === null);
 
   return (
-    <section aria-label={file.path} className="card overflow-hidden">
+    <section ref={card} aria-label={file.path} className="card scroll-mt-5 overflow-hidden">
       <button
         type="button"
         aria-expanded={open}
@@ -53,13 +92,13 @@ function FileDiff({ file, startsOpen, comments, onComment }: { file: DiffFile; s
         className={cn("flex w-full items-center gap-2.5 bg-surface-muted/50 px-4 py-3 text-left text-[13px] transition hover:bg-surface-muted", open && "border-b border-border")}
       >
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        <span className="min-w-0 flex-1 truncate font-mono font-semibold text-ink">
+        <span className="min-w-0 flex-1 truncate font-mono text-ink-muted" title={file.path}>
           {file.previousPath && `${file.previousPath} → `}
-          {file.path}
+          {file.path.slice(0, nameStart)}
+          <span className="font-semibold text-ink">{file.path.slice(nameStart)}</span>
         </span>
-        <span className="shrink-0 text-xs capitalize text-ink-muted">{file.status}</span>
-        <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">+{file.additions}</span>
-        <span className="font-mono font-semibold text-red-700 dark:text-red-300">-{file.deletions}</span>
+        <span className={cn("tag capitalize", TONE_CLASS[STATUS_TONE[file.status] ?? "gray"])}>{file.status}</span>
+        <DiffStat additions={file.additions} deletions={file.deletions} />
       </button>
       {open && !file.patch && (
         <p className="px-4 py-3 text-xs text-ink-muted">
