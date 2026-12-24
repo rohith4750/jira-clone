@@ -25,13 +25,14 @@ export function AppSwitcher({
   const hrefFor = (app: (typeof APPS)[number]) => {
     if (!project) return app.href;
     if (app.name === "PyDocs") return `/projects/${project.key}/pages`;
+    // PyRepo is switched off
     // Without a repository there is nothing to open, so it shows the list, where one can be created
-    if (app.name === "PyRepo") return project.githubRepo ? `/repos/${project.key}` : app.href;
+    // if (app.name === "PyRepo") return project.githubRepo ? `/repos/${project.key}` : app.href;
     return `/projects/${project.key}/board`;
   };
 
   return (
-    <nav aria-label="Apps" className={cn("grid shrink-0 gap-1 border-b border-white/10 p-2", isRail ? "grid-cols-1 px-1.5" : "grid-cols-3")}>
+    <nav aria-label="Apps" className={cn("grid shrink-0 gap-1 border-b border-white/10 p-2", isRail ? "grid-cols-1 px-1.5" : /* PyRepo is switched off: "grid-cols-3" */ "grid-cols-2")}>
       {APPS.map((app) => {
         const isCurrent = app.name === current;
         return (

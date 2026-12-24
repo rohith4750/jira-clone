@@ -103,7 +103,7 @@ export default function ProjectsPage() {
     <div className="page-body">
       <PageHeader
         title="Projects"
-        description="See how each project is going, and open its board, backlog, docs or code."
+        description="See how each project is going, and open its board, backlog or docs."
         actions={
           <>
             {projects.length > 1 && (

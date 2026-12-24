@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Box, Chip, Tab, Tabs, Typography } from "@mui/material";
-import { CalendarDays, CalendarRange, FileCode2, FileText, Inbox, Kanban, ListTodo, Settings, Table2, Tag, Zap } from "lucide-react";
+import { CalendarDays, CalendarRange, /* FileCode2, */ FileText, Inbox, Kanban, ListTodo, Settings, Table2, Tag, Zap } from "lucide-react";
 
 export function ProjectHeader({
   projectKey,
@@ -29,7 +29,8 @@ export function ProjectHeader({
     { href: `${base}/timeline`, label: "Timeline", icon: <CalendarRange size={15} /> },
     { href: `${base}/calendar`, label: "Calendar", icon: <CalendarDays size={15} /> },
     { href: `${base}/pages`, label: "Docs", icon: <FileText size={15} /> },
-    { href: `/repos/${projectKey}`, label: "Code", icon: <FileCode2 size={15} /> },
+    // PyRepo is switched off
+    // { href: `/repos/${projectKey}`, label: "Code", icon: <FileCode2 size={15} /> },
     { href: `${base}/epics`, label: "Epics", icon: <Zap size={15} /> },
     { href: `${base}/releases`, label: "Releases", icon: <Tag size={15} /> },
     { href: `${base}/forms`, label: "Forms", icon: <Inbox size={15} /> },

@@ -12,7 +12,7 @@ import "./globals.css";
 import { AppProvider } from "@/frontend/components/providers/AppProvider";
 
 export const metadata: Metadata = {
-  title: "PySuite — Tickets, docs and code",
+  title: "PySuite — Tickets and docs",
   description:
     "Plan sprints, track tickets across custom workflows, link blockers, ship releases, write docs, and review code in one place.",
   icons: {

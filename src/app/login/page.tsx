@@ -92,7 +92,7 @@ function LoginContent() {
               mb: 2,
             }}
           >
-            PySuite · Tickets, docs and code
+            PySuite · Tickets and docs
           </Typography>
           <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.3, color: "#fff", mb: 2 }}>
             One workspace to plan, track, and ship every release.

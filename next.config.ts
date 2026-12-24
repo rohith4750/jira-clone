@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
   serverExternalPackages: ["nodemailer"],
+  // PyRepo is switched off: its pages lead to the project's board. Remove this to open them again.
+  redirects: async () => [
+    { source: "/repos", destination: "/projects", permanent: false },
+    { source: "/repos/:key/:path*", destination: "/projects/:key/board", permanent: false },
+  ],
   images: {
     unoptimized: true,
   },

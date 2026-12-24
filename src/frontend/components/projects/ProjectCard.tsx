@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { IconButton, Menu, MenuItem } from "@mui/material";
-import { AlertOctagon, FileCode2, FileText, Kanban, ListTodo, MoreHorizontal, Pencil, Settings, Trash2, Zap } from "lucide-react";
+import { AlertOctagon, /* FileCode2, */ FileText, Kanban, ListTodo, MoreHorizontal, Pencil, Settings, Trash2, Zap } from "lucide-react";
 import { Avatar } from "@/frontend/components/ui/Badges";
 import type { ProjectSummaryDTO } from "@/shared/types";
 import { plural } from "@/shared/utils";
@@ -36,7 +36,8 @@ export function ProjectCard({
     { href: `${base}/board`, label: "Board", icon: Kanban },
     { href: `${base}/backlog`, label: "Backlog", icon: ListTodo },
     { href: `${base}/pages`, label: "Docs", icon: FileText },
-    ...(p.githubRepo ? [{ href: `/repos/${p.key}`, label: "Code", icon: FileCode2 }] : []),
+    // PyRepo is switched off
+    // ...(p.githubRepo ? [{ href: `/repos/${p.key}`, label: "Code", icon: FileCode2 }] : []),
   ];
   const choose = (action: () => void) => () => {
     setMenuAt(null);
