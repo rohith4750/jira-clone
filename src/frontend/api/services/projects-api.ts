@@ -46,6 +46,10 @@ export const projectsApi = baseApi.injectEndpoints({
       query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}/statuses`, method: "POST", body }),
       invalidatesTags: ["Project"],
     }),
+    updateStatus: build.mutation<unknown, ProjectItem & Body>({
+      query: ({ projectKey, ...body }) => ({ url: `/projects/${projectKey}/statuses`, method: "PATCH", body }),
+      invalidatesTags: ["Project"],
+    }),
     reorderStatuses: build.mutation<unknown, { projectKey: string; orderedIds: string[] }>({
       query: ({ projectKey, orderedIds }) => ({
         url: `/projects/${projectKey}/statuses`,
@@ -62,9 +66,13 @@ export const projectsApi = baseApi.injectEndpoints({
       },
       invalidatesTags: ["Project"],
     }),
-    // Its tickets move to another status, and lists carrying them provide "Project".
-    deleteStatus: build.mutation<unknown, ProjectItem>({
-      query: ({ projectKey, id }) => ({ url: `/projects/${projectKey}/statuses`, method: "DELETE", params: { id } }),
+    // Its tickets move to `moveTo`, or else to the first status. Lists carrying them provide "Project".
+    deleteStatus: build.mutation<unknown, ProjectItem & { moveTo?: string }>({
+      query: ({ projectKey, id, moveTo }) => ({
+        url: `/projects/${projectKey}/statuses`,
+        method: "DELETE",
+        params: { id, fallbackId: moveTo },
+      }),
       invalidatesTags: ["Project"],
     }),
     addWorkflowRule: build.mutation<unknown, ProjectBody>({
@@ -184,6 +192,7 @@ export const {
   useUpdateProjectMutation,
   useDeleteProjectMutation,
   useAddStatusMutation,
+  useUpdateStatusMutation,
   useReorderStatusesMutation,
   useDeleteStatusMutation,
   useAddWorkflowRuleMutation,

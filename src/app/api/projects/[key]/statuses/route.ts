@@ -1,9 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma, WorkflowStatus } from "@prisma/client";
 import prisma from "@/backend/prisma";
 import { requireApiAuth } from "@/backend/auth";
 import { denyUnlessProjectRole } from "@/backend/project-access";
+import { captureSprintSnapshot } from "@/backend/ticket-events";
 import { createStatusSchema, updateStatusSchema } from "@/backend/validations";
 import { slugify } from "@/shared/utils";
+
+/** People and automations tell columns apart by their name */
+const nameTaken = (statuses: WorkflowStatus[], name: string) =>
+  statuses.some((s) => s.name.toLowerCase() === name.toLowerCase());
+
+const ONLY_DONE_ERROR = "This is the only Done column. Tickets need one to be finished.";
+function isOnlyDone(statuses: WorkflowStatus[], id: string) {
+  const done = statuses.filter((s) => s.category === "DONE");
+  return done.length === 1 && done[0].id === id;
+}
+
+/** A ticket has a finish date only while it is in a Done column */
+const setFinishDates = (tx: Prisma.TransactionClient, statusId: string, isDone: boolean) =>
+  tx.ticket.updateMany({
+    where: { statusId, resolvedAt: isDone ? null : { not: null } },
+    data: { resolvedAt: isDone ? new Date() : null },
+  });
+
+async function refreshBurndown(projectId: string) {
+  const sprint = await prisma.sprint.findFirst({ where: { projectId, status: "ACTIVE" }, select: { id: true } });
+  await captureSprintSnapshot(sprint?.id);
+}
 
 export async function POST(
   req: NextRequest,
@@ -27,6 +51,9 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid status" }, { status: 400 });
   }
+  if (nameTaken(project.statuses, parsed.data.name)) {
+    return NextResponse.json({ error: `There is already a column called ${parsed.data.name}` }, { status: 409 });
+  }
 
   const statusKey = slugify(parsed.data.name).replace(/-/g, "_") || `status_${Date.now()}`;
   const maxOrder = project.statuses.reduce((m, s) => Math.max(m, s.order), -1);
@@ -34,7 +61,7 @@ export async function POST(
   const status = await prisma.workflowStatus.create({
     data: {
       projectId: project.id,
-      name: parsed.data.name.trim(),
+      name: parsed.data.name,
       key: `${statusKey}_${Date.now().toString().slice(-3)}`,
       category: parsed.data.category,
       color: parsed.data.color,
@@ -56,6 +83,7 @@ export async function PATCH(
   const { key } = await context.params;
   const project = await prisma.project.findFirst({
     where: { OR: [{ key: key.toUpperCase() }, { id: key }] },
+    include: { statuses: true },
   });
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
@@ -86,18 +114,42 @@ export async function PATCH(
   const statusId = body?.id;
   if (!statusId) return NextResponse.json({ error: "Status id required" }, { status: 400 });
 
-  const existing = await prisma.workflowStatus.findUnique({ where: { id: String(statusId) }, select: { projectId: true } });
-  if (existing?.projectId !== project.id) return NextResponse.json({ error: "Status not found in this project" }, { status: 404 });
+  const existing = project.statuses.find((s) => s.id === statusId);
+  if (!existing) return NextResponse.json({ error: "Status not found in this project" }, { status: 404 });
 
   const parsed = updateStatusSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid status" }, { status: 400 });
   }
 
-  const status = await prisma.workflowStatus.update({
-    where: { id: statusId },
-    data: parsed.data,
+  const { name = existing.name, category = existing.category } = parsed.data;
+  const isRenamed = name !== existing.name;
+  if (isRenamed && nameTaken(project.statuses.filter((s) => s !== existing), name)) {
+    return NextResponse.json({ error: `There is already a column called ${name}` }, { status: 409 });
+  }
+  const isDone = category === "DONE";
+  const doneChanged = isDone !== (existing.category === "DONE");
+  if (doneChanged && isOnlyDone(project.statuses, existing.id)) {
+    return NextResponse.json({ error: ONLY_DONE_ERROR }, { status: 400 });
+  }
+
+  const status = await prisma.$transaction(async (tx) => {
+    if (isRenamed) {
+      // Automations find a column by its name, so they get the new one too
+      const oldName = { equals: existing.name, mode: "insensitive" as const };
+      await tx.automationRule.updateMany({
+        where: { projectId: project.id, conditionField: "status", conditionValue: oldName },
+        data: { conditionValue: name },
+      });
+      await tx.automationRule.updateMany({
+        where: { projectId: project.id, actionType: "MOVE_PARENT_TO_STATUS", actionValue: oldName },
+        data: { actionValue: name },
+      });
+    }
+    if (doneChanged) await setFinishDates(tx, existing.id, isDone);
+    return tx.workflowStatus.update({ where: { id: existing.id }, data: parsed.data });
   });
+  if (doneChanged) await refreshBurndown(project.id);
 
   return NextResponse.json({ status });
 }
@@ -130,14 +182,20 @@ export async function DELETE(
   if (project.statuses.length <= 2) {
     return NextResponse.json({ error: "A workflow must have at least 2 statuses" }, { status: 400 });
   }
-
-  const ticketCount = await prisma.ticket.count({ where: { statusId } });
-  if (ticketCount > 0) {
-    const target = fallbackId || project.statuses.find((s) => s.id !== statusId)?.id;
-    if (!target) return NextResponse.json({ error: "Fallback status required" }, { status: 400 });
-    await prisma.ticket.updateMany({ where: { statusId }, data: { statusId: target } });
+  if (isOnlyDone(project.statuses, statusId)) {
+    return NextResponse.json({ error: ONLY_DONE_ERROR }, { status: 400 });
   }
 
-  await prisma.workflowStatus.delete({ where: { id: statusId } });
+  const others = project.statuses.filter((s) => s.id !== statusId);
+  const target = fallbackId ? others.find((s) => s.id === fallbackId) : others[0];
+  if (!target) return NextResponse.json({ error: "Choose another column for its tickets" }, { status: 400 });
+
+  const moved = await prisma.$transaction(async (tx) => {
+    await setFinishDates(tx, statusId, target.category === "DONE");
+    const { count } = await tx.ticket.updateMany({ where: { statusId }, data: { statusId: target.id } });
+    await tx.workflowStatus.delete({ where: { id: statusId } });
+    return count;
+  });
+  if (moved > 0) await refreshBurndown(project.id);
   return NextResponse.json({ ok: true });
 }

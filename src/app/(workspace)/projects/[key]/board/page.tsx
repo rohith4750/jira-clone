@@ -28,11 +28,12 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { useGetProjectQuery } from "@/frontend/api/services/projects-api";
+import { useGetProjectQuery, useReorderStatusesMutation } from "@/frontend/api/services/projects-api";
 import { useCreateTicketMutation, useGetTicketsQuery, useUpdateTicketMutation } from "@/frontend/api/services/tickets-api";
 import { useProjectPeople } from "@/frontend/hooks/useProjectPeople";
 import { roleAtLeast } from "@/shared/roles";
 import { useAppActions, useCurrentUser } from "@/frontend/store/hooks";
+import { AddColumnButton, ColumnMenu } from "@/frontend/components/projects/ColumnMenu";
 import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
 import { MissingRecord } from "@/frontend/components/ui/LoadError";
 import { MultiAssigneeSelect } from "@/frontend/components/tickets/MultiAssigneeSelect";
@@ -67,6 +68,7 @@ export default function BoardPage() {
   const { people: users } = useProjectPeople(project);
   const [updateTicket] = useUpdateTicketMutation();
   const [createTicket] = useCreateTicketMutation();
+  const [reorderStatuses] = useReorderStatusesMutation();
   const { getMovePatch, moveCommentDialog } = useMoveComment(project);
   const loading = (projectFetching && !project) || ticketsLoading;
 
@@ -82,6 +84,7 @@ export default function BoardPage() {
 
   // Active drag state
   const [activeTicket, setActiveTicket] = useState<TicketCardDTO | null>(null);
+  const [activeColumn, setActiveColumn] = useState<WorkflowStatusDTO | null>(null);
 
   // Inline quick create per column
   const [quickColId, setQuickColId] = useState<string | null>(null);
@@ -90,6 +93,7 @@ export default function BoardPage() {
   const { submit, isBusy } = useBusy();
 
   const canDrag = roleAtLeast(project?.myRole, "MEMBER");
+  const canManage = roleAtLeast(project?.myRole, "MANAGER");
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -156,18 +160,31 @@ export default function BoardPage() {
   }, [project?.statuses, filteredTickets]);
 
   function handleDragStart(event: DragStartEvent) {
-    const found = tickets.find((t) => t.id === event.active.id);
-    if (found) setActiveTicket(found);
+    setActiveTicket(tickets.find((t) => t.id === event.active.id) ?? null);
+    setActiveColumn(project?.statuses.find((s) => s.id === event.active.id) ?? null);
+  }
+
+  function moveColumn(id: string, toIndex: number) {
+    if (!project || project.statuses[toIndex]?.id === id) return;
+    const orderedIds = project.statuses.map((s) => s.id).filter((other) => other !== id);
+    orderedIds.splice(toIndex, 0, id);
+    void reorderStatuses({ projectKey, orderedIds });
   }
 
   async function handleDragEnd(event: DragEndEvent) {
     setActiveTicket(null);
+    setActiveColumn(null);
     if (!canDrag) return;
     const { active, over } = event;
     if (!over) return;
 
     const draggedId = String(active.id);
     const overId = String(over.id);
+
+    if (project?.statuses.some((s) => s.id === draggedId)) {
+      moveColumn(draggedId, project.statuses.findIndex((s) => s.id === overId));
+      return;
+    }
 
     const ticket = tickets.find((t) => t.id === draggedId);
     if (!ticket) return;
@@ -372,6 +389,7 @@ export default function BoardPage() {
                   tickets={colTickets}
                   overWip={overWip}
                   canEdit={Boolean(canDrag)}
+                  menu={canManage && <ColumnMenu project={project} status={status} onMove={(toIndex) => moveColumn(status.id, toIndex)} />}
                   onOpenTicket={openTicket}
                   isQuickAdding={quickColId === status.id}
                   quickTitle={quickTitle}
@@ -390,9 +408,19 @@ export default function BoardPage() {
                 />
               );
             })}
+            {canManage && (
+              <div className="shrink-0 pr-4 lg:pr-5">
+                <AddColumnButton project={project} />
+              </div>
+            )}
           </div>
 
           <DragOverlay>
+            {activeColumn && (
+              <div className="flex h-full rotate-2 items-center gap-2 rounded-xl border border-brand-500 bg-surface-elevated px-3 shadow-popover">
+                <ColumnTitle status={activeColumn} />
+              </div>
+            )}
             {activeTicket ? (
               <div className="w-[290px] rotate-2 opacity-95">
                 <TicketCardView ticket={activeTicket} onClick={() => {}} isDragging />
@@ -406,11 +434,21 @@ export default function BoardPage() {
   );
 }
 
+function ColumnTitle({ status }: { status: WorkflowStatusDTO }) {
+  return (
+    <>
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: status.color }} />
+      <h3 className="truncate text-xs font-bold uppercase tracking-wide text-ink">{status.name}</h3>
+    </>
+  );
+}
+
 function BoardColumn({
   status,
   tickets,
   overWip,
   canEdit,
+  menu,
   onOpenTicket,
   isQuickAdding,
   quickTitle,
@@ -427,6 +465,8 @@ function BoardColumn({
   tickets: TicketCardDTO[];
   overWip: boolean;
   canEdit: boolean;
+  /** For people who may change the columns. They can also drag them by the title. */
+  menu: React.ReactNode;
   onOpenTicket: (key: string) => void;
   isQuickAdding: boolean;
   quickTitle: string;
@@ -440,6 +480,7 @@ function BoardColumn({
   onSubmitQuickAdd: (e: React.FormEvent) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id });
+  const drag = useDraggable({ id: status.id, disabled: !menu });
   const totalPoints = tickets.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0);
 
   return (
@@ -451,19 +492,19 @@ function BoardColumn({
           ? "border-brand-500 bg-brand-50/40 dark:bg-brand-950/25"
           : overWip
           ? "border-amber-300 bg-amber-50/30 dark:border-amber-800/70 dark:bg-amber-950/15"
-          : "border-border bg-surface-muted/60 dark:bg-surface-subtle/80"
+          : "border-border bg-surface-muted/60 dark:bg-surface-subtle/80",
+        drag.isDragging && "opacity-40"
       )}
     >
       {/* Column Header */}
-      <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-border/70">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="h-2.5 w-2.5 rounded-full shrink-0"
-            style={{ backgroundColor: status.color }}
-          />
-          <h3 className="truncate text-xs font-bold uppercase tracking-wide text-ink">
-            {status.name}
-          </h3>
+      <div ref={drag.setNodeRef} className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-border/70">
+        <div
+          ref={drag.setActivatorNodeRef}
+          {...drag.listeners}
+          title={menu ? "Drag to move this column" : undefined}
+          className={cn("flex min-w-0 flex-1 items-center gap-2", menu && "cursor-grab select-none")}
+        >
+          <ColumnTitle status={status} />
           <span
             className={cn(
               "inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold",
@@ -481,6 +522,7 @@ function BoardColumn({
             {totalPoints} pt
           </span>
         )}
+        {menu}
       </div>
 
       {/* Cards Scroll Stack */}

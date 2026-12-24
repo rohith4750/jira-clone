@@ -66,14 +66,14 @@ export const updateProjectSchema = z.object({
 });
 
 export const createStatusSchema = z.object({
-  name: z.string().min(1).max(40),
+  name: z.string().trim().min(1, "Give the column a name").max(40),
   category: z.enum(["TODO", "IN_PROGRESS", "DONE"]).default("IN_PROGRESS"),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#2563eb"),
   wipLimit: z.number().int().min(1).max(100).nullable().optional(),
 });
 
 export const updateStatusSchema = z.object({
-  name: z.string().min(1).max(40).optional(),
+  name: z.string().trim().min(1, "Give the column a name").max(40).optional(),
   category: z.enum(["TODO", "IN_PROGRESS", "DONE"]).optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   order: z.number().int().min(0).optional(),
