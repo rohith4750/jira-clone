@@ -4,10 +4,11 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { ChevronDown, ChevronRight, FileText, Loader2, Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { useCreatePageMutation, useGetPagesQuery, useSearchPagesQuery } from "@/frontend/api/services/pages-api";
 import { useBusy } from "@/frontend/hooks/useBusy";
 import { useDebouncedValue } from "@/frontend/hooks/useDebouncedValue";
+import { useDeletePage } from "@/frontend/hooks/useDeletePage";
 import { useLivePolling } from "@/frontend/hooks/useLivePolling";
 import { buildPageTree, getAncestors, type PageNode } from "@/frontend/lib/page-tree";
 import type { PageListItem } from "@/shared/types/api";
@@ -19,15 +20,18 @@ export function PageTree({
   projectKey,
   activeId,
   canEdit,
+  canDelete,
 }: {
   projectKey: string;
   activeId: string | null;
   canEdit: boolean;
+  canDelete: boolean;
 }) {
   const router = useRouter();
   const live = useLivePolling();
   const { currentData: pages = NO_PAGES, isLoading } = useGetPagesQuery(projectKey, live);
   const [createPage] = useCreatePageMutation();
+  const deletePage = useDeletePage(projectKey);
   const { run, isBusy } = useBusy();
 
   const [search, setSearch] = useState("");
@@ -59,6 +63,20 @@ export function PageTree({
       <span className="truncate">{page.title}</span>
     </Link>
   );
+
+  const deleteButton = (page: PageListItem) =>
+    canDelete && (
+      <button
+        type="button"
+        disabled={isBusy(`delete-${page.id}`)}
+        aria-label={`Delete ${page.title}`}
+        title="Delete page"
+        onClick={() => run(`delete-${page.id}`, () => deletePage(page))}
+        className="shrink-0 rounded p-1 text-ink-muted hover:text-red-600 focus:opacity-100 group-hover:opacity-100 dark:hover:text-red-400 lg:opacity-0"
+      >
+        <Trash2 size={13} />
+      </button>
+    );
 
   const renderNodes = (nodes: PageNode[], depth: number) => (
     <ul>
@@ -96,6 +114,7 @@ export function PageTree({
                   <Plus size={13} />
                 </button>
               )}
+              {deleteButton(node)}
             </div>
             {isOpen && renderNodes(node.children, depth + 1)}
           </li>
@@ -139,9 +158,10 @@ export function PageTree({
             {results?.map((page) => (
               <li
                 key={page.id}
-                className={cn("rounded-md px-2 text-ink-secondary hover:bg-surface-muted", page.id === activeId && "bg-surface-muted")}
+                className={cn("group flex items-center gap-0.5 rounded-md pl-2 pr-1 text-ink-secondary hover:bg-surface-muted", page.id === activeId && "bg-surface-muted")}
               >
                 {pageLink(page)}
+                {deleteButton(page)}
               </li>
             ))}
           </ul>

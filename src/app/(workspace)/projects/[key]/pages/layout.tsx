@@ -34,7 +34,7 @@ export default function PagesLayout({ children }: { children: React.ReactNode })
       <div className="flex flex-1 flex-col lg:flex-row">
         <aside className="shrink-0 border-b border-border bg-surface-elevated lg:w-72 lg:border-b-0 lg:border-r">
           <div className="max-h-64 overflow-y-auto p-3 lg:sticky lg:top-0 lg:max-h-[calc(100vh-56px)]">
-            <PageTree projectKey={project.key} activeId={params.id ?? null} canEdit={roleAtLeast(project.myRole, "MEMBER")} />
+            <PageTree projectKey={project.key} activeId={params.id ?? null} canEdit={roleAtLeast(project.myRole, "MEMBER")} canDelete={roleAtLeast(project.myRole, "MANAGER")} />
           </div>
         </aside>
         <div className="min-w-0 flex-1 bg-surface-elevated">{children}</div>

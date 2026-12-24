@@ -15,6 +15,12 @@ interface Draft {
   content?: PageContent;
 }
 
+/** Pages deleted in this tab. Their unsaved edits have nowhere to go. */
+const deletedPages = new Set<string>();
+
+/** Forgets unsaved edits to a page that was deleted, from the editor or from the page list. */
+export const forgetEdits = (pageId: string) => void deletedPages.add(pageId);
+
 export type SaveStatus = "saved" | "saving" | "failed" | "conflict";
 
 /**
@@ -42,14 +48,13 @@ export function usePageAutosave({
   /** The whole page as this editor shows it */
   const shown = useRef<Required<Draft>>({ title: page.title, content: page.content });
   const mounted = useRef(false);
-  const discarded = useRef(false);
   const inFlight = useRef(false);
   const inConflict = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current);
-    if (inFlight.current || inConflict.current || !draft.current) return;
+    if (inFlight.current || inConflict.current || !draft.current || deletedPages.has(id)) return;
 
     const changes = draft.current;
     draft.current = null;
@@ -66,7 +71,7 @@ export function usePageAutosave({
       return;
     }
 
-    if (discarded.current) return;
+    if (deletedPages.has(id)) return;
     // Keep the edits, under any made since
     draft.current = { ...changes, ...(draft.current as Draft | null) };
     const httpStatus = "status" in result.error ? result.error.status : undefined;
@@ -97,13 +102,6 @@ export function usePageAutosave({
     },
     [flush]
   );
-
-  /** Forgets unsaved edits, for a page that is being deleted. */
-  const discard = useCallback(() => {
-    clearTimeout(timer.current);
-    draft.current = null;
-    discarded.current = true;
-  }, []);
 
   const resolveConflict = useCallback(
     async (keep: "mine" | "theirs") => {
@@ -146,10 +144,10 @@ export function usePageAutosave({
     return () => {
       window.removeEventListener("beforeunload", warn);
       mounted.current = false;
-      if (inConflict.current && draft.current) toast(LOST_CHANGES, "error");
+      if (inConflict.current && draft.current && !deletedPages.has(id)) toast(LOST_CHANGES, "error");
       else void flush();
     };
-  }, [flush, toast]);
+  }, [flush, id, toast]);
 
-  return { status, error, edit, discard, resolveConflict };
+  return { status, error, edit, resolveConflict };
 }
