@@ -77,6 +77,7 @@ const SECTIONS: Record<string, string> = {
 const VIEWS: Record<string, string> = {
   board: "Board",
   backlog: "Backlog & Sprints",
+  list: "List",
   timeline: "Timeline",
   calendar: "Calendar",
   pages: "Docs",

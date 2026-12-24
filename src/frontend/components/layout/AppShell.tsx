@@ -52,6 +52,7 @@ import {
   Search,
   Settings,
   Sun,
+  Table2,
   Tag,
   Users,
   X,
@@ -189,6 +190,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? [
         { href: `/projects/${activeProject.key}/board`, label: "Board", icon: Kanban },
         { href: `/projects/${activeProject.key}/backlog`, label: "Backlog & Sprints", icon: ListTodo },
+        { href: `/projects/${activeProject.key}/list`, label: "List", icon: Table2 },
         { href: `/projects/${activeProject.key}/timeline`, label: "Timeline", icon: CalendarRange },
         { href: `/projects/${activeProject.key}/calendar`, label: "Calendar", icon: CalendarDays },
         { href: `/projects/${activeProject.key}/pages`, label: "Docs", icon: FileText },

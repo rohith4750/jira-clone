@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { Box, Checkbox, Menu, MenuItem, TextField } from "@mui/material";
+import { Box, Checkbox, MenuItem, TextField } from "@mui/material";
 import {
   DndContext,
   DragEndEvent,
@@ -38,6 +38,8 @@ import {
 import { useGetTicketsQuery, useRankTicketsMutation, useUpdateTicketMutation } from "@/frontend/api/services/tickets-api";
 import { roleAtLeast } from "@/shared/roles";
 import { useAppActions } from "@/frontend/store/hooks";
+import { StatusMenu } from "@/frontend/components/tickets/StatusMenu";
+import { assigneesOf } from "@/frontend/lib/tickets";
 import { ProjectHeader } from "@/frontend/components/projects/ProjectHeader";
 import { MissingRecord } from "@/frontend/components/ui/LoadError";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
@@ -70,11 +72,6 @@ const TYPE_OPTIONS = (["STORY", "TASK", "BUG"] as const).map((type) => ({
   label: TYPE_META[type].label,
   color: TYPE_META[type].color,
 }));
-
-function assigneesOf(ticket: TicketCardDTO): SafeUser[] {
-  if (ticket.assignees && ticket.assignees.length > 0) return ticket.assignees.map((a) => a.user);
-  return ticket.assignee ? [ticket.assignee] : [];
-}
 
 function toggled(list: string[], value: string): string[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -776,50 +773,6 @@ function FilterSelect({
         </MenuItem>
       ))}
     </TextField>
-  );
-}
-
-function StatusMenu({
-  ticket,
-  statuses,
-  onChange,
-}: {
-  ticket: TicketCardDTO;
-  statuses: WorkflowStatusDTO[];
-  onChange: (status: WorkflowStatusDTO) => void;
-}) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={Boolean(anchor)}
-        aria-label={`Change status of ${ticket.key}, now ${ticket.status.name}`}
-        onClick={(e) => setAnchor(e.currentTarget)}
-        className="inline-flex shrink-0 items-center gap-0.5 rounded-full text-ink-muted hover:text-ink"
-      >
-        <StatusPill name={ticket.status.name} color={ticket.status.color} />
-        <ChevronDown size={12} />
-      </button>
-      <Menu open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)}>
-        {statuses.map((s) => (
-          <MenuItem
-            key={s.id}
-            dense
-            selected={s.id === ticket.statusId}
-            onClick={() => {
-              setAnchor(null);
-              onChange(s);
-            }}
-            sx={{ gap: 1 }}
-          >
-            <Box component="span" sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: s.color, flexShrink: 0 }} />
-            {s.name}
-          </MenuItem>
-        ))}
-      </Menu>
-    </>
   );
 }
 

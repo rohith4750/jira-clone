@@ -42,7 +42,7 @@ export interface CreateTicketInput {
 interface UpdateTicketArg {
   key: string;
   patch: Record<string, unknown>;
-  /** Changes to show on a project's board and backlog before the save returns. */
+  /** Changes to show on a project's board, backlog and list before the save returns. */
   optimistic?: { projectKey: string; changes: Partial<TicketCardDTO> };
 }
 
@@ -50,6 +50,9 @@ interface WatchState {
   watching: boolean;
   watchers: Array<{ userId: string; name: string }>;
 }
+
+/** Everything in one project, subtasks too, as its List page shows it */
+export const projectListFilters = (projectKey: string): TicketFilters => ({ projectKey, includeSubtasks: true, limit: 500 });
 
 /** Drops empty filters, so equal searches share one URL and one cache entry. */
 function toParams(filters: TicketFilters): Record<string, string> {
@@ -104,14 +107,16 @@ export const ticketsApi = baseApi.injectEndpoints({
           ),
         ];
         if (optimistic) {
-          undos.push(
-            dispatch(
-              ticketsApi.util.updateQueryData("getTickets", { projectKey: optimistic.projectKey }, (draft) => {
-                const ticket = draft.find((t) => t.key === key);
-                if (ticket) Object.assign(ticket, optimistic.changes);
-              })
-            )
-          );
+          for (const filters of [{ projectKey: optimistic.projectKey }, projectListFilters(optimistic.projectKey)]) {
+            undos.push(
+              dispatch(
+                ticketsApi.util.updateQueryData("getTickets", filters, (draft) => {
+                  const ticket = draft.find((t) => t.key === key);
+                  if (ticket) Object.assign(ticket, optimistic.changes);
+                })
+              )
+            );
+          }
         }
         try {
           const { data } = await queryFulfilled;

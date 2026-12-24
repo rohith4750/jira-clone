@@ -4,6 +4,7 @@ import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MenuItem, TextField } from "@mui/material";
 import { AlertOctagon, Loader2, RotateCcw, Search } from "lucide-react";
+import { BulkSelect } from "@/frontend/components/tickets/BulkSelect";
 import { SavedSearches } from "@/frontend/components/search/SavedSearches";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { useGetProjectsQuery, useGetSprintsQuery } from "@/frontend/api/services/projects-api";
@@ -383,43 +384,6 @@ function SearchContent() {
         )}
       </section>
     </div>
-  );
-}
-
-/** A menu that applies the picked option at once and then shows its label again. */
-function BulkSelect({
-  label,
-  options,
-  onPick,
-  disabled,
-  title,
-}: {
-  label: string;
-  options: Array<{ value: string; label: string }>;
-  onPick: (value: string, label: string) => void;
-  disabled: boolean;
-  title?: string;
-}) {
-  return (
-    <span title={title}>
-      <TextField
-        select
-        size="small"
-        value=""
-        disabled={disabled}
-        sx={{ minWidth: 140 }}
-        slotProps={{
-          select: { displayEmpty: true, renderValue: () => label, inputProps: { "aria-label": label } },
-        }}
-      >
-        {/* The value stays "", so picking is handled per option. This also lets "" itself be an option. */}
-        {options.map((o) => (
-          <MenuItem key={o.value} value={o.value} selected={false} onClick={() => onPick(o.value, o.label)}>
-            {o.label}
-          </MenuItem>
-        ))}
-      </TextField>
-    </span>
   );
 }
 

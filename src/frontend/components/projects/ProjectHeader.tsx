@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Box, Chip, Tab, Tabs, Typography } from "@mui/material";
-import { CalendarDays, CalendarRange, FileCode2, FileText, Inbox, Kanban, ListTodo, Settings, Tag, Zap } from "lucide-react";
+import { CalendarDays, CalendarRange, FileCode2, FileText, Inbox, Kanban, ListTodo, Settings, Table2, Tag, Zap } from "lucide-react";
 
 export function ProjectHeader({
   projectKey,
@@ -25,6 +25,7 @@ export function ProjectHeader({
   const tabs = [
     { href: `${base}/board`, label: "Board", icon: <Kanban size={15} /> },
     { href: `${base}/backlog`, label: "Backlog & Sprints", icon: <ListTodo size={15} /> },
+    { href: `${base}/list`, label: "List", icon: <Table2 size={15} /> },
     { href: `${base}/timeline`, label: "Timeline", icon: <CalendarRange size={15} /> },
     { href: `${base}/calendar`, label: "Calendar", icon: <CalendarDays size={15} /> },
     { href: `${base}/pages`, label: "Docs", icon: <FileText size={15} /> },
@@ -114,7 +115,7 @@ export function ProjectHeader({
         sx={{
           // An arrow that can't be used would only leave a gap
           "& .MuiTabs-scrollButtons.Mui-disabled": { display: "none" },
-          "& .MuiTab-root": { minWidth: 0, px: 1.25 },
+          "& .MuiTab-root": { minWidth: 0, px: 1 },
           "& .MuiTab-root > .MuiTab-icon": { mr: 0.75 },
         }}
       >
