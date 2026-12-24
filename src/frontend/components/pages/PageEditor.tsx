@@ -2,17 +2,16 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { UserRole } from "@prisma/client";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import { FileDown, FolderInput, Printer, Trash2 } from "lucide-react";
-import { useDeletePageMutation, useGetPagesQuery, useMovePageMutation } from "@/frontend/api/services/pages-api";
+import { useGetPagesQuery, useMovePageMutation } from "@/frontend/api/services/pages-api";
 import { EditorToolbar } from "@/frontend/components/pages/EditorToolbar";
 import { WordCount } from "@/frontend/components/pages/FormatControls";
-import { useConfirm } from "@/frontend/components/ui/ConfirmDialog";
 import { LoadingButton } from "@/frontend/components/ui/LoadingButton";
 import { Modal } from "@/frontend/components/ui/Modal";
 import { useBusy } from "@/frontend/hooks/useBusy";
+import { useDeletePage } from "@/frontend/hooks/useDeletePage";
 import { usePageAutosave, type SaveStatus } from "@/frontend/hooks/usePageAutosave";
 import { isOnlyFiles, openLink, PAGE_EXTENSIONS, showContent } from "@/frontend/lib/page-document";
 import { downloadForWord, printPage } from "@/frontend/lib/page-export";
@@ -33,12 +32,10 @@ const shownTitle = (title: string) => (title === UNTITLED ? "" : title);
 
 /** One page. Mount it with the page's id as `key`, so each page gets its own editor. */
 export function PageEditor({ page, projectKey, role }: { page: PageDTO; projectKey: string; role: UserRole }) {
-  const router = useRouter();
   const { toast } = useAppActions();
-  const confirm = useConfirm();
   const { data: pages = [] } = useGetPagesQuery(projectKey);
   const [movePage] = useMovePageMutation();
-  const [deletePage] = useDeletePageMutation();
+  const deletePage = useDeletePage(projectKey);
   const { run, submit, isBusy } = useBusy();
 
   const canEdit = roleAtLeast(role, "MEMBER");
@@ -60,7 +57,7 @@ export function PageEditor({ page, projectKey, role }: { page: PageDTO; projectK
       setUnreadable(true);
     }
   }, []);
-  const { status, error, edit, discard, resolveConflict } = usePageAutosave({ page, projectKey, onReplace: showPage });
+  const { status, error, edit, resolveConflict } = usePageAutosave({ page, projectKey, onReplace: showPage });
 
   /** Pages hold no files yet. Left alone, the browser would leave the app to open a dropped one. */
   const refuseFiles = (data: DataTransfer | null) => {
@@ -96,18 +93,6 @@ export function PageEditor({ page, projectKey, role }: { page: PageDTO; projectK
     if (failed) return;
     setMoving(false);
     toast("Page moved");
-  };
-
-  const handleDelete = async () => {
-    const childCount = pages.filter((p) => p.parentId === page.id).length;
-    const note = childCount > 0 ? " The pages under it move up a level." : "";
-    if (!(await confirm({ title: `Delete "${title || UNTITLED}"?`, description: `This can't be undone.${note}`, confirmLabel: "Delete page", tone: "danger" }))) return;
-    const { error: failed } = await deletePage(page.id);
-    if (failed) return;
-    discard();
-    toast("Page deleted");
-    const parentId = pages.find((p) => p.id === page.id)?.parentId;
-    router.push(`/projects/${projectKey}/pages${parentId ? `/${parentId}` : ""}`);
   };
 
   return (
@@ -153,7 +138,7 @@ export function PageEditor({ page, projectKey, role }: { page: PageDTO; projectK
             </button>
           )}
           {canDelete && (
-            <button type="button" className="btn-ghost text-xs" disabled={isBusy("delete")} onClick={() => run("delete", handleDelete)}>
+            <button type="button" className="btn-ghost text-xs" disabled={isBusy("delete")} onClick={() => run("delete", () => deletePage({ id: page.id, title }))}>
               <Trash2 size={13} /> Delete
             </button>
           )}
